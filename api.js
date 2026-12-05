@@ -1,0 +1,1 @@
+async function api(action,data={}){const r=await fetch(SEMS_CONFIG.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,data,token:sessionStorage.getItem('token')})});const j=await r.json();if(!j.success)throw Error(j.message||'เกิดข้อผิดพลาด');return j.data;}
