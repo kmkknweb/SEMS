@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id), V=window.SEMS_CONFIG.version;
 const S={token:'',user:null,boot:null,year:new Date().getFullYear()+543,route:'home',offset:0,query:'',status:'',include_open:false,detail:null,fund:null,adminTab:'users',endpoint:localStorage.getItem('sems.endpoint')||window.SEMS_CONFIG.endpoint};
 const STATUS={DRAFT:'ฉบับร่าง',PENDING:'รออนุมัติ',WAITING:'รอลำดับ',APPROVED:'อนุมัติแล้ว',RETURNED:'ส่งกลับแก้ไข',REJECTED:'ไม่อนุมัติ',RECEIVED:'รับเอกสารแล้ว',HANDED_OFF:'ส่งให้บัญชีแล้ว',CLOSED:'ปิดงาน',CANCELLED:'ยกเลิก',ACTIVE:'ใช้งาน',INACTIVE:'ปิดใช้งาน',SENT:'ส่งแล้ว',FAILED:'ส่งไม่สำเร็จ',VOID:'ยกเลิก'};
-const ACTIONS={CREATE:'สร้างเอกสาร',EDIT:'แก้ไข',SUBMIT:'ส่งขออนุมัติ',DECIDE:'พิจารณา',RECEIVE:'ตรวจรับ',HANDOFF:'ส่งให้บัญชี',CLOSE:'ปิดงาน',CANCEL:'ยกเลิก',SAVE_QUOTE:'บันทึกใบเสนอราคา',DELETE_QUOTE:'ลบใบเสนอราคา'};
+const ACTIONS={CREATE:'สร้างเอกสาร',EDIT:'แก้ไข',SUBMIT:'ส่งขออนุมัติ',DECIDE:'พิจารณา',RECEIVE:'ตรวจรับ',HANDOFF:'ส่งให้บัญชี',CLOSE:'ปิดงาน',CANCEL:'ยกเลิก',SAVE_QUOTE:'บันทึกใบเสนอราคา',ADD_PURCHASE_ITEMS:'เพิ่มรายการจัดซื้อ',SAVE_PURCHASE_ACTUAL:'บันทึกยอดซื้อจริง',DELETE_QUOTE:'ลบใบเสนอราคา'};
 const PERMS={create:'สร้างเอกสาร',approve:'อนุมัติเอกสาร',accounting:'รับเอกสารจากระบบ',cash:'บันทึกเงินสดย่อย',view_all:'ดูเอกสารทั้งหมด',admin:'ผู้ดูแลระบบ'};
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>Number(n||0).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -55,7 +55,7 @@ function saveSession(token,remember){S.token=token;localStorage.removeItem('sems
 function clearSession(){S.token='';S.user=null;S.boot=null;S.detail=null;localStorage.removeItem('sems.token');sessionStorage.removeItem('sems.token');$('appView').hidden=true;$('loginView').hidden=false;resetLoginPassword();if($('modal').open)$('modal').close();}
 let submitHandler;
 function openModal(title,body,handler,label='บันทึก'){
- const d=$('modal');if(d.open)d.close();$('modalTitle').textContent=title;$('modalBody').innerHTML=body;enhancePasswords($('modalBody'));$('modalError').textContent='';$('modalSave').textContent=label;$('modalSave').hidden=!handler;$('modalCancel').textContent=handler?'ยกเลิก':'ปิด';submitHandler=handler;d.showModal();$('modalBody').scrollTop=0;
+ const d=$('modal');if(d.open)d.close();d.classList.remove('purchase-modal');$('modalTitle').textContent=title;$('modalBody').innerHTML=body;enhancePasswords($('modalBody'));$('modalError').textContent='';$('modalSave').textContent=label;$('modalSave').hidden=!handler;$('modalCancel').textContent=handler?'ยกเลิก':'ปิด';submitHandler=handler;d.showModal();$('modalBody').scrollTop=0;
 }
 $('modalForm').addEventListener('submit',async e=>{e.preventDefault();if(!submitHandler)return;const handler=submitHandler,form=$('modalForm'),data=Object.fromEntries(new FormData(form));$('modalError').textContent='';$('modalSave').disabled=true;$('modalCancel').disabled=true;$('modalClose').disabled=true;try{const result=await handler(data,form);if(result!==false&&submitHandler===handler)$('modal').close();}catch(e){$('modalError').textContent=e.message;}finally{$('modalSave').disabled=false;$('modalCancel').disabled=false;$('modalClose').disabled=false;}});
 $('modalClose').onclick=$('modalCancel').onclick=()=>$('modal').close();$('modal').addEventListener('cancel',e=>{if($('modalSave').disabled)e.preventDefault();});
@@ -77,12 +77,12 @@ $('profileBtn').onclick=()=>openModal('บัญชีผู้ใช้','<p><s
 $('menuBtn').onclick=()=>$('sidebar').classList.toggle('open');
 $('yearSelect').onchange=async e=>{S.year=Number(e.target.value);S.offset=0;await refresh();};
 const navItems=[['home','⌂','ภาพรวม'],['requests','▤','เสนอขออนุมัติ'],['approval','✓','งานรออนุมัติ','approve'],['accounting','⇥','เอกสารส่งบัญชี','accounting'],['cash','◉','เงินสดย่อย','cash'],['suppliers','▦','ผู้รับเหมา / ผู้ขาย','create'],['admin','⚙','จัดการระบบ','admin']];
-function renderNav(){$('nav').innerHTML=navItems.filter(([key,icon,label,perm])=>!perm||has(perm)||(key==='cash'&&has('accounting'))).map(([key,icon,label])=>'<button data-action="nav" data-id="'+key+'" class="'+(S.route===key||((S.route==='detail'||S.route==='presentation')&&key==='requests')?'active':'')+'"><span class="nav-icon">'+icon+'</span>'+esc(label)+'</button>').join('');}
-async function navigate(route,id){S.route=route;S.offset=0;S.query='';S.status='';S.include_open=false;if(route==='detail'||route==='presentation')S.requestId=id||S.requestId;if(route==='cashDetail')S.fundId=id||S.fundId;$('sidebar').classList.remove('open');await refresh();}
+function renderNav(){$('nav').innerHTML=navItems.filter(([key,icon,label,perm])=>!perm||has(perm)||(key==='cash'&&has('accounting'))).map(([key,icon,label])=>'<button data-action="nav" data-id="'+key+'" class="'+(S.route===key||((S.route==='detail'||S.route==='presentation'||S.route==='voucher')&&key==='requests')?'active':'')+'"><span class="nav-icon">'+icon+'</span>'+esc(label)+'</button>').join('');}
+async function navigate(route,id){S.route=route;S.offset=0;S.query='';S.status='';S.include_open=false;if(route==='detail'||route==='presentation'||route==='voucher')S.requestId=id||S.requestId;if(route==='cashDetail')S.fundId=id||S.fundId;$('sidebar').classList.remove('open');await refresh();}
 let refreshSeq=0;
 async function refresh(){
  const seq=++refreshSeq;renderNav();$('main').innerHTML='<div class="card empty">กำลังโหลดข้อมูล…</div>';
- try{let html='';if(['home','requests','approval','accounting'].includes(S.route))html=await requestPage();else if(S.route==='detail')html=await detailPage();else if(S.route==='presentation')html=await presentationPage();else if(S.route==='cash'||S.route==='cashDetail')html=await cashPage();else if(S.route==='suppliers')html=await supplierPage();else if(S.route==='admin')html=await adminPage();if(seq===refreshSeq){$('main').innerHTML=html;}}catch(e){if(seq===refreshSeq)$('main').innerHTML=card('เกิดข้อผิดพลาด','<p class="error">'+esc(e.message)+'</p>',btn('ลองอีกครั้ง','refresh'));throw e;}
+ try{let html='';if(['home','requests','approval','accounting'].includes(S.route))html=await requestPage();else if(S.route==='detail')html=await detailPage();else if(S.route==='presentation')html=await presentationPage();else if(S.route==='voucher')html=await voucherPage();else if(S.route==='cash'||S.route==='cashDetail')html=await cashPage();else if(S.route==='suppliers')html=await supplierPage();else if(S.route==='admin')html=await adminPage();if(seq===refreshSeq){$('main').innerHTML=html;}}catch(e){if(seq===refreshSeq)$('main').innerHTML=card('เกิดข้อผิดพลาด','<p class="error">'+esc(e.message)+'</p>',btn('ลองอีกครั้ง','refresh'));throw e;}
 }
 function pager(r){return '<div class="pagination"><span>'+esc(r.total)+' รายการ · '+(r.total?r.offset+1:0)+'–'+Math.min(r.total,r.offset+r.rows.length)+'</span>'+actions(r.offset?btn('ก่อนหน้า','page',String(Math.max(0,r.offset-r.limit))):'',r.offset+r.limit<r.total?btn('ถัดไป','page',String(r.offset+r.limit)):'')+'</div>';}
 async function requestPage(){
@@ -106,12 +106,14 @@ async function detailPage(){
  if(mine&&r.status==='PENDING')controls.push(btn('พิจารณาเอกสาร','decide','','primary'));
  if(r.status==='PENDING')controls.push(btn('แชร์ LINE','line'),btn('แจ้งทางอีเมล','email'));
  if(isOwner&&r.status==='APPROVED')controls.push(btn('บันทึกตรวจรับ','receive','','primary'));
- if(isOwner&&['APPROVED','RECEIVED'].includes(r.status))controls.push(btn('ส่งเอกสารให้บัญชี','handoff','','primary'));
+ if(isOwner&&['APPROVED','RECEIVED'].includes(r.status)&&(!S.boot.purchase_v2||r.expense_type!=='จัดซื้อ'||d.purchase_actual))controls.push(btn('ส่งเอกสารให้บัญชี','handoff','','primary'));
+ if(r.expense_type==='จัดซื้อ'&&S.boot.purchase_v2&&d.purchase_actual)controls.push(btn('ใบสำคัญจ่าย','voucher',r.request_id));
  if(has('accounting')&&r.status==='HANDED_OFF')controls.push(btn('รับเอกสารและปิดงาน','close','','primary'));
  if(isOwner&&['DRAFT','PENDING','RETURNED','REJECTED'].includes(r.status))controls.push(btn('ยกเลิก','cancel','','danger'));
  let html=head(r.request_no,'รายละเอียดเอกสาร · ปี '+r.year,actions(btn('‹ กลับรายการ','nav','requests'),...controls));
  html+=card(r.title,'<div class="detail-grid">'+kv('สถานะ',STATUS[r.status])+kv('ฝ่าย',dept(r.department_id))+kv('ผู้เสนอ',user(r.requester_id))+kv('ประเภท',r.expense_type)+kv('กำหนดการ',dateFormat(r.due_date))+kv('ยอดเสนอ',money(r.amount)+' บาท')+'</div><hr style="border:0;border-top:1px solid var(--line);margin:20px 0"><h3>รายละเอียด</h3><p class="preline">'+esc(r.description||'–')+'</p><h3>เหตุผล / ความจำเป็น</h3><p class="preline">'+esc(r.reason||'–')+'</p>'+docs(d.documents,'REQUEST',r.request_id,canEdit),badge(r.status));
- html+=card('รายการค่าใช้จ่าย',table(['รายการ','จำนวน','หน่วย','ราคาต่อหน่วย','รวม',''],d.items.map(i=>[esc(i.description),esc(i.quantity),esc(i.unit),money(i.unit_price),money(i.amount),canEdit?actions(btn('แก้ไข','editItem',i.item_id),btn('ลบ','deleteItem',i.item_id,'danger')):''])),canEdit?btn('+ เพิ่มรายการ','newItem','','primary'):'');
+ html+=card('รายการค่าใช้จ่าย',table(['รายการ','จำนวน','หน่วย','ราคาต่อหน่วย','รวม',''],d.items.map(i=>[esc(i.description),esc(i.quantity),esc(i.unit),money(i.unit_price),money(i.amount),canEdit?actions(btn('แก้ไข','editItem',i.item_id),btn('ลบ','deleteItem',i.item_id,'danger')):''])),canEdit?btn(r.expense_type==='จัดซื้อ'&&S.boot.purchase_v2?'+ เพิ่มหลายรายการ':'+ เพิ่มรายการ',r.expense_type==='จัดซื้อ'&&S.boot.purchase_v2?'purchaseItems':'newItem','','primary'):'');
+ if(r.expense_type==='จัดซื้อ'){if(S.boot.purchase_v2&&['APPROVED','RECEIVED','HANDED_OFF','CLOSED'].includes(r.status)){const write=isOwner&&has('create')&&['APPROVED','RECEIVED'].includes(r.status);html+=card('ผลการซื้อจริง',purchaseComparison(d)+(d.purchase_actual?docs(d.documents,'PURCHASE_ACTUAL',r.request_id,write):''),write?btn(d.purchase_actual?'แก้ไขผลซื้อจริง':'บันทึกผลซื้อจริง','purchaseActual','','primary'):'');}else if(!S.boot.purchase_v2&&isOwner)html+=card('บันทึกผลซื้อจริง','<p class="notice">ผู้ดูแลต้องอัปเดต Apps Script รุ่น 1.1.0 เพื่อเปิดใช้รายการหลายบรรทัด ผลซื้อจริง และใบสำคัญจ่าย <a href="install.html#upgrade">วิธีอัปเดต</a></p>');}
  html+=card('ผู้รับเหมา / ใบเสนอราคา',qs.length?qs.map(q=>'<div class="quote-card '+(q.quotation_id===r.selected_quotation_id?'selected':'')+'"><div class="quote-head"><div><h3>'+esc(supplier(q.supplier_id))+'</h3><small class="muted">ใบเสนอราคา '+esc(q.quotation_no||'–')+' · '+dateFormat(q.quotation_date)+'</small></div><div class="total">'+money(q.amount)+' ฿</div></div><div class="detail-grid">'+kv('กำหนดส่งมอบ',q.delivery_days)+kv('รับประกัน',q.warranty)+kv('เงื่อนไข',q.conditions)+'</div><p class="preline">'+esc(q.notes)+'</p>'+(q.quotation_id===r.selected_quotation_id?'<div class="notice">เลือกผู้เสนอราคารายนี้: '+esc(r.selection_reason)+'</div>':'')+(canEdit?actions(btn('เลือกผู้เสนอราคา','chooseQuote',q.quotation_id,'primary'),btn('แก้ไข','editQuote',q.quotation_id),btn('ลบ','deleteQuote',q.quotation_id,'danger')):'')+docs(d.documents,'QUOTATION',q.quotation_id,canEdit)+'</div>').join(''):empty('ยังไม่มีใบเสนอราคา','เพิ่มผู้รับเหมาและแนบใบเสนอราคาของแต่ละราย'),canEdit?actions(btn('+ เพิ่มผู้ขายใหม่','newSupplier'),btn('+ เพิ่มใบเสนอราคา','newQuote','','primary')):'');
  html+=card('เส้นทางอนุมัติ',cur.length?'<div class="timeline">'+cur.sort((a,b)=>a.step_order-b.step_order).map(a=>'<div class="timeline-item"><div class="step">'+a.step_order+'</div><div><strong>'+esc(user(a.approver_id))+'</strong><div class="sub">'+esc(a.comments||'')+' '+dateFormat(a.decision_at)+'</div></div>'+badge(a.status)+'</div>').join('')+'</div>':empty('ยังไม่ได้ส่งอนุมัติ','เลือกผู้อนุมัติได้เองเมื่อกดส่ง'),r.approval_round?'<span class="muted">รอบ '+esc(r.approval_round)+' · '+(r.approval_mode==='SEQUENTIAL'?'ตามลำดับ':'พร้อมกัน')+'</span>':'');
  if(['APPROVED','RECEIVED','HANDED_OFF','CLOSED'].includes(r.status))html+=card('การตรวจรับ','<p class="preline">'+esc(r.receiving_note||'ยังไม่บันทึกการตรวจรับ')+'</p><p class="sub">'+dateFormat(r.received_at)+'</p>'+docs(d.documents,'RECEIVING',r.request_id,isOwner&&['APPROVED','RECEIVED'].includes(r.status)));
@@ -119,7 +121,90 @@ async function detailPage(){
  html+=card('ประวัติการดำเนินการ',table(['วันที่','ผู้ดำเนินการ','กิจกรรม'],d.history.map(h=>[dateFormat(h.created_at),esc(user(h.user_id)),esc(ACTIONS[h.action]||h.action)])));
  return html;
 }
-function requestForm(existing){const r=existing||{};actionModal(existing?'แก้ไขเอกสาร':'สร้างเอกสารเสนอขอ',gridFields(field('title','ชื่อเรื่อง',r.title,'text',true),sel('expense_type','ประเภท',S.boot.types.map(t=>[t,t]),r.expense_type||S.boot.types[0]),sel('department_id','ฝ่าย',options(S.boot.departments.filter(d=>d.status==='ACTIVE'),'department_id','department_name'),r.department_id||S.user.department_id),field('amount','ยอดเสนอเบื้องต้น (บาท)',r.amount||0,'number',true,'min="0" step=".01"'),field('due_date','วันที่ต้องการ',dateInput(r.due_date),'date'),area('description','รายละเอียด',r.description),area('reason','เหตุผล / ความจำเป็น',r.reason)),'saveRequest',{request_id:r.request_id,year:S.year},id=>navigate('detail',id));}
+function requestForm(existing){
+ const r=existing||{},enhanced=!existing&&S.boot.purchase_v2;
+ const common=gridFields(field('title','ชื่อเรื่อง',r.title,'text',true),sel('expense_type','ประเภท',S.boot.types.map(t=>[t,t]),r.expense_type||S.boot.types[0]),sel('department_id','ฝ่าย',options(S.boot.departments.filter(d=>d.status==='ACTIVE'),'department_id','department_name'),r.department_id||S.user.department_id),field('amount','ยอดเสนอเบื้องต้น (บาท)',r.amount||0,'number',true,'min="0" step=".01"'),field('due_date','วันที่ต้องการ',dateInput(r.due_date),'date'),area('description','รายละเอียด',r.description),area('reason','เหตุผล / ความจำเป็น',r.reason));
+ if(!enhanced){actionModal(existing?'แก้ไขเอกสาร':'สร้างเอกสารเสนอขอ',common,'saveRequest',{request_id:r.request_id,year:S.year},id=>navigate('detail',id));return;}
+ openModal('สร้างเอกสารเสนอขอ',common+'<div id="estimateEditor">'+purchaseEditor()+'</div>',async(d)=>{
+  const items=d.expense_type==='จัดซื้อ'?readPurchaseRows(true):[];
+  const id=await api('saveRequest',{...d,year:S.year,...(items.length?{purchase_items:items,amount:sumPurchase(items)}:{})});
+  $('modal').close();toast('บันทึกเอกสารแล้ว');await navigate('detail',id);
+ });
+ $('modal').classList.add('purchase-modal');
+ const type=$('modalBody').querySelector('[name="expense_type"]'),amount=$('modalBody').querySelector('[name="amount"]');
+ let manualAmount=amount.value;
+ const sync=(rows,total)=>{const purchase=type.value==='จัดซื้อ';$('estimateEditor').hidden=!purchase;$('estimateEditor').querySelectorAll('input,button').forEach(el=>{el.disabled=!purchase||(el.id==='purchaseAdd'&&$('purchaseRows').children.length>=50);});if(purchase&&rows.length){if(!amount.readOnly)manualAmount=amount.value;amount.readOnly=true;amount.value=total.toFixed(2);}else if(amount.readOnly){amount.readOnly=false;amount.value=manualAmount;}};
+ wirePurchaseEditor(sync);type.onchange=()=>{const rows=readPurchaseRows();sync(rows,sumPurchase(rows));};
+}
+function purchaseRowMarkup(i={},actual=false){
+ return '<div class="purchase-row" data-estimate-id="'+esc(i.estimate_item_id||'')+'"><label class="purchase-name">ชื่อสินค้า / รายการ<input data-p="description" value="'+esc(i.description||'')+'" placeholder="ชื่อของที่จะซื้อ" maxlength="300"></label><label>จำนวน<input data-p="quantity" type="number" min=".01" max="10000000" step=".01" value="'+esc(i.quantity??'')+'"></label><label>หน่วย<input data-p="unit" value="'+esc(i.unit||'')+'" placeholder="ชิ้น / กล่อง" maxlength="50"></label><label>ราคาต่อหน่วย (บาท)<input data-p="unit_price" type="number" min="0" max="1000000000" step=".01" value="'+esc(i.unit_price??'')+'"></label><div class="purchase-row-total"><small>รวมเงิน (บาท)</small><strong data-p-total>0.00</strong></div><button type="button" class="danger purchase-remove" aria-label="ลบบรรทัด">ลบ</button></div>';
+}
+function purchaseEditor(items=[],actual=false){
+ return '<section class="purchase-editor" id="purchaseEditor"><div class="card-title"><h3>'+ (actual?'รายการที่ซื้อจริง':'รายการจัดซื้อ (ประมาณการ)')+'</h3><button type="button" id="purchaseAdd">+ เพิ่มบรรทัด</button></div><p class="sub">'+(actual?'แก้จำนวนและราคาตามใบเสร็จ เพิ่มหรือลบรายการที่ซื้อจริงได้':'กรอกได้หลายรายการ หรือไม่กรอกรายการแล้วระบุยอดประมาณการรวม')+'</p><div id="purchaseRows">'+(items.length?items:[{}]).map(i=>purchaseRowMarkup(i,actual)).join('')+'</div><div class="purchase-total"><span>รวมรายการ</span><strong id="purchaseTotal">0.00 บาท</strong></div></section>';
+}
+const lineAmount=(q,p)=>Math.round(Math.round(Number(q)*100)*Math.round(Number(p)*100)/100)/100;
+function readPurchaseRows(validate=false){
+ return [...$('purchaseRows').querySelectorAll('.purchase-row')].map(row=>{
+  const value=k=>row.querySelector('[data-p="'+k+'"]').value.trim();
+  const description=value('description'),quantity=value('quantity'),unit=value('unit'),unit_price=value('unit_price');
+  if(!description&&!quantity&&!unit&&!unit_price)return null;
+  if(validate&&(!description||!unit||!quantity||!unit_price||!Number.isFinite(+quantity)||+quantity<=0||!Number.isFinite(+unit_price)||+unit_price<0))throw Error('กรอกชื่อสินค้า จำนวน หน่วย และราคาต่อหน่วยให้ครบทุกบรรทัด');
+  const amount=lineAmount(quantity||0,unit_price||0);
+  return {description,quantity,unit,unit_price,amount,estimate_item_id:row.dataset.estimateId||''};
+ }).filter(Boolean);
+}
+function sumPurchase(items){return items.reduce((n,i)=>n+Math.round(i.amount*100),0)/100;}
+function wirePurchaseEditor(onChange=()=>{}){
+ const host=$('purchaseRows'),add=$('purchaseAdd');
+ const refreshRows=()=>{
+  for(const row of host.querySelectorAll('.purchase-row')){
+   const q=Number(row.querySelector('[data-p="quantity"]').value||0),p=Number(row.querySelector('[data-p="unit_price"]').value||0);
+   row.querySelector('[data-p-total]').textContent=money(lineAmount(q,p));
+  }
+  add.disabled=host.children.length>=50;
+  const rows=readPurchaseRows(),total=sumPurchase(rows);$('purchaseTotal').textContent=money(total)+' บาท';onChange(rows,total);
+ };
+ host.addEventListener('input',refreshRows);
+ host.addEventListener('click',e=>{const b=e.target.closest('.purchase-remove');if(b){b.closest('.purchase-row').remove();refreshRows();}});
+ add.onclick=()=>{if(host.children.length<50){host.insertAdjacentHTML('beforeend',purchaseRowMarkup());refreshRows();host.lastElementChild.querySelector('input').focus();}};
+ refreshRows();
+}
+function purchaseItemsForm(){
+ if(!S.boot.purchase_v2){itemForm();return;}
+ openModal('เพิ่มรายการจัดซื้อ',purchaseEditor(),async()=>{const items=readPurchaseRows(true);if(!items.length)throw Error('กรุณาเพิ่มรายการอย่างน้อยหนึ่งบรรทัด');await api('savePurchaseItems',{request_id:S.requestId,items});$('modal').close();toast('บันทึกรายการเรียบร้อย');await refresh();});
+ $('modal').classList.add('purchase-modal');wirePurchaseEditor();
+}
+function actualForm(){
+ const d=S.detail,r=d.request,actual=d.purchase_actual;
+ const initial=actual?actual.items:d.items.map(i=>({...i,estimate_item_id:i.item_id}));
+ const selected=d.quotes.find(q=>q.quotation_id===r.selected_quotation_id);
+ const html='<div class="notice">ยอดที่อนุมัติ '+money(r.amount)+' บาท · เก็บยอดอนุมัติเดิมไว้และเปรียบเทียบกับยอดซื้อจริง</div>'+gridFields(field('purchase_date','วันที่ซื้อจริง',actual?.purchase_date||today(),'date',true),field('payee','ชื่อผู้รับเงิน / ผู้ขาย',actual?.payee||(selected?supplier(selected.supplier_id):''),'text',true,'maxlength="250"'),field('invoice_no','เลขที่ใบเสร็จ / ใบกำกับ (ถ้ามี)',actual?.invoice_no||'','text',false,'maxlength="150"'))+purchaseEditor(initial,true)+'<div id="purchaseDelta" class="notice" role="status"></div>'+area('explanation','คำชี้แจงส่วนต่าง / หมายเหตุ',actual?.explanation||'');
+ openModal('บันทึกผลการซื้อจริง',html,async(data)=>{
+  const items=readPurchaseRows(true);if(!items.length)throw Error('กรุณากรอกรายการซื้อจริง');
+  await api('savePurchaseActual',{request_id:r.request_id,purchase_date:data.purchase_date,payee:data.payee,invoice_no:data.invoice_no,explanation:data.explanation,items,expected_revision:actual?.revision||''});
+  $('modal').close();toast('บันทึกยอดซื้อจริงแล้ว');await refresh();
+ });
+ $('modal').classList.add('purchase-modal');
+ wirePurchaseEditor((items,total)=>{const approved=Number(r.amount),c=Math.round(total*100)-Math.round(approved*100),base=Math.round(approved*100),pct=base?c/base*100:0,warning=base>0&&Math.abs(c)*100>20*base;
+  $('purchaseDelta').textContent='ยอดซื้อจริง '+money(total)+' บาท · ส่วนต่าง '+(c>0?'+':'')+money(c/100)+' บาท ('+(pct>0?'+':'')+pct.toFixed(2)+'%)'+(warning?' — เกิน 20% ต้องระบุคำชี้แจง':'');
+  $('purchaseDelta').classList.toggle('variance-warning',warning);
+  $('modalBody').querySelector('[name="explanation"]').required=warning;
+ });
+}
+function purchaseComparison(d){
+ const a=d.purchase_actual,r=d.request;
+ if(!a)return empty('ยังไม่ได้บันทึกยอดซื้อจริง','เมื่อซื้อของแล้วให้กรอกรายการตามใบเสร็จ');
+ const matched=new Map(a.items.filter(i=>i.estimate_item_id).map(i=>[i.estimate_item_id,i]));
+ const rows=d.items.map(i=>{const x=matched.get(i.item_id);return [esc(i.description),money(i.amount),x?money(x.amount):'0.00',money(Number(x?.amount||0)-Number(i.amount))];});
+ a.items.filter(i=>!i.estimate_item_id).forEach(i=>rows.push([esc(i.description)+' <small class="muted">(รายการซื้อจริงเพิ่มเติม)</small>','—',money(i.amount),d.items.length?money(i.amount):'—']));
+ const diff=(a.difference>0?'+':'')+money(a.difference), pct=(a.percentage>0?'+':'')+a.percentage.toFixed(2)+'%';
+ return '<div class="purchase-summary">'+kv('ยอดที่อนุมัติ',money(a.approved)+' บาท')+kv('ยอดซื้อจริง',money(a.total)+' บาท')+kv('ส่วนต่าง',diff+' บาท ('+pct+')')+'</div>'+(a.requires_explanation?'<div class="notice variance-warning">ส่วนต่างเกิน 20% · บันทึกคำชี้แจงแล้ว</div>':'')+'<div class="detail-grid">'+kv('วันที่ซื้อจริง',dateFormat(a.purchase_date))+kv('ผู้รับเงิน / ร้านค้า',a.payee)+kv('เลขที่ใบเสร็จ',a.invoice_no)+kv('ผู้บันทึก',user(a.saved_by))+'</div><h3>เปรียบเทียบรายการ</h3>'+table(['รายการ','ประมาณการ (บาท)','ซื้อจริง (บาท)','ส่วนต่าง (บาท)'],rows)+'<h3>รายการตามที่ซื้อจริง</h3>'+table(['รายการ','จำนวน','หน่วย','ราคาต่อหน่วย','รวม (บาท)'],a.items.map(i=>[esc(i.description),esc(i.quantity),esc(i.unit),money(i.unit_price),money(i.amount)]))+(a.explanation?'<h3>คำชี้แจง / หมายเหตุ</h3><p class="preline">'+esc(a.explanation)+'</p>':'');
+}
+async function voucherPage(){
+ const d=await api('request',{request_id:S.requestId});S.detail=d;const r=d.request,a=d.purchase_actual;
+ if(!a||r.expense_type!=='จัดซื้อ'||!['APPROVED','RECEIVED','HANDED_OFF','CLOSED'].includes(r.status)||a.requires_explanation&&!a.explanation)throw Error('กรุณาบันทึกผลซื้อจริงและคำชี้แจงก่อนจัดทำใบสำคัญจ่าย');
+ return head('ใบสำคัญจ่าย','เอกสารประกอบการส่งบัญชี',actions(btn('‹ กลับเอกสาร','detail',r.request_id),btn('พิมพ์ / บันทึก PDF','print','','primary')))+'<section class="voucher"><div class="voucher-head"><img src="images/logo.png" alt="ตราศาลเจ้า"><div><h2>ศาลเจ้าปึงเถ่ากงม่า ขอนแก่น</h2><h1>ใบสำคัญจ่าย</h1><p>เอกสารประกอบการจ่ายเงิน — ไม่ใช่หลักฐานว่าได้จ่ายเงินแล้ว</p></div></div><div class="voucher-info">'+kv('เลขที่อ้างอิง',r.request_no)+kv('วันที่ซื้อจริง',dateFormat(a.purchase_date))+kv('จ่ายให้ / ผู้รับเงิน',a.payee)+kv('เลขที่ใบเสร็จ',a.invoice_no)+kv('เรื่อง',r.title)+kv('ฝ่าย',dept(r.department_id))+'</div>'+table(['ลำดับ','รายการ','จำนวน','หน่วย','ราคาต่อหน่วย (บาท)','จำนวนเงิน (บาท)'],a.items.map((i,k)=>[String(k+1),esc(i.description),esc(i.quantity),esc(i.unit),money(i.unit_price),money(i.amount)]))+'<div class="voucher-total">รวมเงินทั้งสิ้น <strong>'+money(a.total)+' บาท</strong></div><p>ยอดอนุมัติ '+money(a.approved)+' บาท · ส่วนต่าง '+money(a.difference)+' บาท ('+a.percentage.toFixed(2)+'%)</p>'+(a.explanation?'<p class="preline"><strong>คำชี้แจง:</strong> '+esc(a.explanation)+'</p>':'')+'<div class="voucher-signatures">'+['ผู้จัดทำ / ผู้ขอเบิก','ผู้ตรวจสอบ','ผู้อนุมัติจ่าย','ผู้รับเงิน'].map(label=>'<div><div class="signature-line"></div><p>'+esc(label)+'</p><p>วันที่ ____ / ____ / ______</p></div>').join('')+'</div></section>';
+}
 function itemForm(i={}){actionModal(i.item_id?'แก้ไขรายการ':'เพิ่มรายการ',gridFields(area('description','รายละเอียด',i.description,true),field('quantity','จำนวน',i.quantity||1,'number',true,'min=".01" step=".01"'),field('unit','หน่วย',i.unit),field('unit_price','ราคาต่อหน่วย',i.unit_price||0,'number',true,'min="0" step=".01"')),'saveItem',{request_id:S.requestId,item_id:i.item_id});}
 function quoteForm(q={}){const opts=options(S.boot.suppliers.filter(s=>s.status==='ACTIVE'),'supplier_id','supplier_name');if(!opts.length){supplierForm();return;}actionModal(q.quotation_id?'แก้ไขใบเสนอราคา':'เพิ่มใบเสนอราคา',gridFields(sel('supplier_id','ผู้รับเหมา / ผู้ขาย',opts,q.supplier_id),field('quotation_no','เลขที่ใบเสนอราคา',q.quotation_no),field('quotation_date','วันที่',dateInput(q.quotation_date),'date'),field('amount','ราคาเสนอ (บาท)',q.amount||0,'number',true,'min="0" step=".01"'),field('delivery_days','กำหนดส่งมอบ',q.delivery_days),field('warranty','รับประกัน',q.warranty),area('conditions','เงื่อนไข',q.conditions),area('notes','หมายเหตุ',q.notes)),'saveQuote',{request_id:S.requestId,quotation_id:q.quotation_id});}
 function supplierForm(s={}){actionModal(s.supplier_id?'แก้ไขผู้ขาย':'เพิ่มผู้รับเหมา / ผู้ขาย',gridFields(field('supplier_name','ชื่อผู้รับเหมา / ผู้ขาย',s.supplier_name,'text',true),field('contact_person','ผู้ติดต่อ',s.contact_person),field('phone','โทรศัพท์',s.phone),field('email','อีเมล',s.email,'email'),area('address','ที่อยู่',s.address),area('notes','หมายเหตุ',s.notes),sel('status','สถานะ',[['ACTIVE','ใช้งาน'],['INACTIVE','ปิดใช้งาน']],s.status||'ACTIVE')),'saveSupplier',{supplier_id:s.supplier_id},async()=>{S.boot=await api('bootstrap');await refresh();});}
@@ -131,7 +216,7 @@ function uploadForm(id){const [type,ref]=id.split('|');openModal('แนบเ�
 let fileUrl='';
 async function viewDoc(id){busy(true);try{const d=await api('download',{document_id:id});const bytes=Uint8Array.from(atob(d.content),c=>c.charCodeAt(0));if(fileUrl)URL.revokeObjectURL(fileUrl);fileUrl=URL.createObjectURL(new Blob([bytes],{type:d.mime_type}));$('viewerName').textContent=d.file_name;const v=document.createElement(d.mime_type==='application/pdf'?'iframe':'img');v.src=fileUrl;v.title=d.file_name;$('viewerBody').replaceChildren(v);$('viewerDownload').onclick=()=>{const a=document.createElement('a');a.href=fileUrl;a.download=d.file_name;a.click();};$('documentViewer').showModal();}finally{busy(false);}}
 $('viewerClose').onclick=()=>$('documentViewer').close();$('documentViewer').onclose=()=>{if(fileUrl)URL.revokeObjectURL(fileUrl);fileUrl='';$('viewerBody').replaceChildren();};
-async function presentationPage(){const d=await api('request',{request_id:S.requestId});S.detail=d;const r=d.request;return head('นำเสนอที่ประชุม','เอกสารสรุปสำหรับที่ประชุม',actions(btn('‹ กลับเอกสาร','detail',r.request_id),btn('พิมพ์ / บันทึก PDF','print','','primary')))+'<section class="presentation"><div class="slide-head"><img src="images/logo.png" alt=""><div><small>ศาลเจ้าปึงเถ่ากงม่า ขอนแก่น · '+esc(r.request_no)+'</small><h1>'+esc(r.title)+'</h1></div></div><div class="gold-line"></div><div class="detail-grid">'+kv('ฝ่าย',dept(r.department_id))+kv('ผู้เสนอ',user(r.requester_id))+kv('ยอดเสนอ',money(r.amount)+' บาท')+'</div><h3>ที่มาและความจำเป็น</h3><p class="preline">'+esc([r.description,r.reason].filter(Boolean).join('\n')||'–')+'</p><h3>เปรียบเทียบผู้เสนอราคา</h3>'+table(['ผู้รับเหมา / ผู้ขาย','ราคา (บาท)','ส่งมอบ','รับประกัน','เงื่อนไข','ผลเลือก'],d.quotes.map(q=>[esc(supplier(q.supplier_id)),money(q.amount),esc(q.delivery_days),esc(q.warranty),esc(q.conditions),q.quotation_id===r.selected_quotation_id?'✓ เลือก':'–']))+'<h3 style="margin-top:20px">ข้อเสนอเพื่อพิจารณา</h3><p class="preline">'+esc(r.selected_quotation_id?'เลือก '+supplier(d.quotes.find(q=>q.quotation_id===r.selected_quotation_id)?.supplier_id)+' — '+r.selection_reason:'พิจารณาเอกสารตามรายละเอียดข้างต้น')+'</p><p>ยอดเสนอ <strong>'+money(r.amount)+' บาท</strong> · '+esc(STATUS[r.status])+'</p></section>';}
+async function presentationPage(){const d=await api('request',{request_id:S.requestId});S.detail=d;const r=d.request;return head('นำเสนอที่ประชุม','เอกสารสรุปสำหรับที่ประชุม',actions(btn('‹ กลับเอกสาร','detail',r.request_id),btn('พิมพ์ / บันทึก PDF','print','','primary')))+'<section class="presentation"><div class="slide-head"><img src="images/logo.png" alt=""><div><small>ศาลเจ้าปึงเถ่ากงม่า ขอนแก่น · '+esc(r.request_no)+'</small><h1>'+esc(r.title)+'</h1></div></div><div class="gold-line"></div><div class="detail-grid">'+kv('ฝ่าย',dept(r.department_id))+kv('ผู้เสนอ',user(r.requester_id))+kv('ยอดเสนอ',money(r.amount)+' บาท')+'</div><h3>ที่มาและความจำเป็น</h3><p class="preline">'+esc([r.description,r.reason].filter(Boolean).join('\n')||'–')+'</p><h3>เปรียบเทียบผู้เสนอราคา</h3>'+table(['ผู้รับเหมา / ผู้ขาย','ราคา (บาท)','ส่งมอบ','รับประกัน','เงื่อนไข','ผลเลือก'],d.quotes.map(q=>[esc(supplier(q.supplier_id)),money(q.amount),esc(q.delivery_days),esc(q.warranty),esc(q.conditions),q.quotation_id===r.selected_quotation_id?'✓ เลือก':'–']))+(d.items.length?'<h3>รายการประมาณการ</h3>'+table(['รายการ','จำนวน','หน่วย','ราคาต่อหน่วย','รวม (บาท)'],d.items.map(i=>[esc(i.description),esc(i.quantity),esc(i.unit),money(i.unit_price),money(i.amount)])):'')+'<h3 style="margin-top:20px">ข้อเสนอเพื่อพิจารณา</h3><p class="preline">'+esc(r.selected_quotation_id?'เลือก '+supplier(d.quotes.find(q=>q.quotation_id===r.selected_quotation_id)?.supplier_id)+' — '+r.selection_reason:'พิจารณาเอกสารตามรายละเอียดข้างต้น')+'</p><p>ยอดเสนอ <strong>'+money(r.amount)+' บาท</strong> · '+esc(STATUS[r.status])+'</p></section>';}
 async function cashPage(){
  if(S.route==='cash'){S.boot=await api('bootstrap');return head('เงินสดย่อย','บันทึกเงินสดในมือและเอกสารค่าใช้จ่าย',has('admin')?btn('+ เพิ่มกองเงิน','newFund','','primary'):'')+card('กองเงินสดย่อย',S.boot.funds.length?'<div class="fund-list">'+S.boot.funds.map(f=>'<button class="fund-card" data-action="cashDetail" data-id="'+esc(f.fund_id)+'"><strong>'+esc(f.fund_name)+'</strong><p class="sub">'+esc(user(f.custodian_id))+' · '+esc(dept(f.department_id))+'</p>'+badge(f.status)+'<p class="sub">วงเงินที่กำหนด '+money(f.authorized_amount)+' บาท</p>เปิดรายการเงินสด →</button>').join('')+'</div>':empty('ยังไม่มีกองเงินสดย่อย','ผู้ดูแลสามารถกดเพิ่มกองเงินและกำหนดผู้ถือเงิน'));}
  const d=await api('cash',{fund_id:S.fundId,year:S.year,offset:S.offset,limit:30});S.fund=d;const f=d.fund,write=f.status==='ACTIVE'&&(has('admin')||(has('cash')&&f.custodian_id===S.user.user_id));
@@ -159,6 +244,9 @@ document.addEventListener('click',async e=>{
  case 'nav':if($('modal').open)$('modal').close();await navigate(id);break;
  case 'detail':await navigate('detail',id);break;
  case 'presentation':await navigate('presentation',id);break;
+ case 'voucher':await navigate('voucher',id);break;
+ case 'purchaseItems':purchaseItemsForm();break;
+ case 'purchaseActual':actualForm();break;
  case 'cashDetail':await navigate('cashDetail',id);break;
  case 'refresh':await refresh();break;
  case 'page':S.offset=Number(id);await refresh();break;

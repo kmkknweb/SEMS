@@ -9,7 +9,7 @@ vm.runInContext(`
  get_=(n,id)=>{const row=mem[n].find(r=>same_(r[SCHEMA[n].split(',')[0]],id));need_(row,'ไม่พบข้อมูล');return row;};
  update_=(n,id,p)=>Object.assign(get_(n,id),p);
  remove_=(n,id)=>mem[n].splice(mem[n].indexOf(get_(n,id)),1);
- log_=()=>{};
+ log_=()=>{};purchaseReady_=()=>true;appendPurchaseItems_=(id,items)=>items.forEach(i=>add_('REQUEST_ITEMS',{...i,item_id:id_(),request_id:id}));
  const admin={user_id:'a',department_id:'D1',permissions:['admin']},staff={user_id:'s',department_id:'D1',permissions:['create','cash']},ap1={user_id:'p1',permissions:['approve']},ap2={user_id:'p2',permissions:['approve']},outsider={user_id:'x',permissions:['create']};
  add_('DEPARTMENTS',{department_id:'D1',status:'ACTIVE'});
  add_('ROLES',{role_id:'APP',permissions:'approve',status:'ACTIVE'});
@@ -18,7 +18,7 @@ vm.runInContext(`
  add_('USERS',{user_id:'p2',role_id:'APP',status:'ACTIVE'});
  add_('USERS',{user_id:'s',role_id:'STAFF',status:'ACTIVE'});
  const req=saveRequest_({year:2569,title:'test',expense_type:'จัดซื้อ',amount:100},staff);
- const req2=saveRequest_({year:2570,title:'next year',expense_type:'จัดซื้อ',amount:100},staff);
+ const req2=saveRequest_({year:2570,title:'next year',expense_type:'จัดซื้อ',amount:100,purchase_items:[{description:'ปากกา',quantity:2,unit:'ด้าม',unit_price:30},{description:'สมุด',quantity:4,unit:'เล่ม',unit_price:10}]},staff);
  const q=()=>get_('REQUESTS',req);
  const fund=saveFund_({fund_name:'fund',department_id:'D1',custodian_id:'s',authorized_amount:2000},admin);
  const run=(expr)=>eval(expr);
@@ -27,6 +27,12 @@ const run=x=>vm.runInContext(x,c);
 const throws=x=>assert.throws(()=>run(x));
 assert.equal(run("listRequests_({year:2569},staff).total"),1);
 assert.equal(run("listRequests_({year:2569,include_open:true},staff).total"),2);
+assert.equal(run("get_('REQUESTS',req2).amount"),100);
+assert.equal(run("requestDetail_({request_id:req2},staff).items.length"),2);
+throws("savePurchaseItems_({request_id:req2,items:[{description:'x',quantity:2,unit:'',unit_price:10}]},staff)");
+run("savePurchaseItems_({request_id:req2,items:[{description:'แฟ้ม',quantity:2,unit:'อัน',unit_price:15}]},staff)");
+assert.equal(run("get_('REQUESTS',req2).amount"),130);
+
 throws("requestDetail_({request_id:req},outsider)");
 run("saveItem_({request_id:req,description:'item',quantity:2,unit_price:80},staff)");
 assert.equal(run("q().amount"),160);
@@ -39,11 +45,26 @@ run("submit_({request_id:req,approval_mode:'PARALLEL',approver_ids:['p1','p2']},
 assert.equal(run("q().approval_round"),2);
 assert.equal(run("decide_({request_id:req,decision:'APPROVED'},ap2)"),'PENDING');
 assert.equal(run("decide_({request_id:req,decision:'APPROVED'},ap1)"),'APPROVED');
+throws("handoff_({request_id:req},staff)");
+run("globalThis.actualPayload={request_id:req,payee:'ร้านทดสอบ',purchase_date:'2026-12-19',items:[{description:'item',quantity:1,unit:'ชิ้น',unit_price:200,estimate_item_id:requestDetail_({request_id:req},staff).items[0].item_id}]}");
+throws("savePurchaseActual_(actualPayload,outsider)");
+throws("savePurchaseActual_(actualPayload,staff)");
+throws("savePurchaseActual_({...actualPayload,items:[{...actualPayload.items[0],unit_price:120}]},staff)");
+assert.equal(run("savePurchaseActual_({...actualPayload,explanation:'ราคาเพิ่ม'},staff).requires_explanation"),true);
+assert.equal(run("q().amount"),160);
+throws("savePurchaseActual_({...actualPayload,explanation:'stale'},staff)");
+run("actualPayload.expected_revision=purchaseActual_(q()).revision;actualPayload.items[0].unit_price=192");
+assert.equal(run("savePurchaseActual_(actualPayload,staff).percentage"),20);
+assert.equal(run("purchaseActual_(q()).requires_explanation"),false);
+assert.equal(run("q().amount"),160);
+assert.equal(run("requestDetail_({request_id:req},ap1).purchase_actual.total"),192);
 run("receive_({request_id:req,receiving_note:'done',received_at:'2026-12-19'},staff)");
+
 run("handoff_({request_id:req},staff)");
 throws("closeRequest_({request_id:req},staff)");
 run("closeRequest_({request_id:req},admin)");
 assert.equal(run("q().status"),'CLOSED');
+throws("savePurchaseActual_(actualPayload,staff)");
 run("saveCash_({fund_id:fund,transaction_type:'RECEIVE',transaction_date:'2026-12-01',description:'received',amount:1000},staff)");
 run("saveCash_({fund_id:fund,transaction_type:'SPEND',transaction_date:'2027-01-02',description:'bill',amount:300},staff)");
 assert.equal(run("cash_({fund_id:fund,year:2570},staff).opening"),1000);

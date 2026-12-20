@@ -1,5 +1,6 @@
 // ===== START Code.gs — SEMS 1.0.0 =====
 const VERSION = '1.0.0';
+const PURCHASE_SCHEMA_VERSION = '1.1.0';
 const WEB = 'https://kmkknweb.github.io/SEMS/';
 const SCHEMA = {
  SETTINGS:'key,value,description',
@@ -8,7 +9,7 @@ const SCHEMA = {
  DEPARTMENTS:'department_id,department_name,status',
  SESSIONS:'session_id,token_hash,user_id,created_at,expires_at,revoked_at',
  SUPPLIERS:'supplier_id,supplier_name,contact_person,phone,email,address,notes,status',
- REQUESTS:'request_id,request_no,year,title,expense_type,department_id,requester_id,description,reason,amount,selected_quotation_id,selection_reason,approval_mode,approval_round,status,created_at,updated_at,due_date,receiving_note,received_at',
+ REQUESTS:'request_id,request_no,year,title,expense_type,department_id,requester_id,description,reason,amount,selected_quotation_id,selection_reason,approval_mode,approval_round,status,created_at,updated_at,due_date,receiving_note,received_at,purchase_actual_json',
  REQUEST_ITEMS:'item_id,request_id,description,quantity,unit,unit_price,amount',
  QUOTATIONS:'quotation_id,request_id,supplier_id,quotation_no,quotation_date,amount,delivery_days,warranty,conditions,notes,created_at',
  APPROVALS:'approval_id,request_id,approval_round,approver_id,step_order,status,decision,comments,assigned_at,decision_at',
@@ -19,7 +20,7 @@ const SCHEMA = {
  NOTIFICATIONS:'notification_id,event_code,reference_id,recipient_id,channel,status,message,created_at',
  ACTIVITY_LOG:'activity_id,user_id,action,module,reference_id,old_value,new_value,created_at'
 };
-function doGet() { return json_({system:'SEMS',version:VERSION,ready:props_().getProperty('SEMS_READY')==='1'}); }
+function doGet() { return json_({system:'SEMS',version:VERSION,purchase_schema:PURCHASE_SCHEMA_VERSION,ready:props_().getProperty('SEMS_READY')==='1'}); }
 function doPost(e) {
  try {
   const p=JSON.parse(e.postData.contents||'{}');
@@ -29,6 +30,7 @@ function doPost(e) {
    login:login_, logout:logout_, me:(p,u)=>publicUser_(u), password:changePassword_,
    bootstrap:bootstrap_, requests:listRequests_, request:requestDetail_,
    saveRequest:saveRequest_, saveItem:saveItem_, deleteItem:deleteItem_,
+   savePurchaseItems:savePurchaseItems_, savePurchaseActual:savePurchaseActual_,
    saveQuote:saveQuote_, deleteQuote:deleteQuote_, chooseQuote:chooseQuote_,
    submit:submit_, decide:decide_, receive:receive_, handoff:handoff_, close:closeRequest_,
    cancel:cancelRequest_, email:sendApprovalEmail_, saveSupplier:saveSupplier_,
@@ -89,6 +91,21 @@ function setupSEMS(){
   add_('USERS',{user_id:id_(),username:'admin',email:email,full_name:'ผู้ดูแลระบบ',department_id:'D1',role_id:'ADMIN',password_hash:passwordHash_(pass,salt),password_salt:salt,status:'ACTIVE',must_change_password:true,created_at:now_(),updated_at:now_()});
   p.setProperty('SEMS_READY','1');
   console.log('ติดตั้ง SEMS สำเร็จ | Username: admin | รหัสผ่านชั่วคราว: '+pass);
+ });
+}
+// Existing installations: append one new column without deleting records, users or settings.
+// Run in the Apps Script editor, before deploying the updated web app.
+function upgradePurchaseSEMS(){
+ locked_(()=>{
+  need_(props_().getProperty('SEMS_READY')==='1','ยังไม่ได้ติดตั้งระบบ');
+  const db=database_(), sh=db.getSheetByName('REQUESTS');
+  need_(!!sh,'ไม่พบตาราง REQUESTS');
+  const old=SCHEMA.REQUESTS.split(',').slice(0,-1).join(','), current=headers_(sh).join(',');
+  need_(current===old||current===SCHEMA.REQUESTS,'หัวตาราง REQUESTS ไม่ตรง กรุณาตรวจสอบก่อนอัปเกรด');
+  if(current===old){const col=SCHEMA.REQUESTS.split(',').length;if(sh.getMaxColumns()<col)sh.insertColumnsAfter(sh.getMaxColumns(),col-sh.getMaxColumns());sh.getRange(1,col).setValue('purchase_actual_json');}
+  delete cacheRows_.REQUESTS;
+  need_(headers_(sh).join(',')===SCHEMA.REQUESTS,'อัปเกรดไม่สำเร็จ');
+  console.log('SEMS '+PURCHASE_SCHEMA_VERSION+' : อัปเกรดสำเร็จ (16 ชีตเดิม) — รัน testConnection ต่อ');
  });
 }
 // ===== END Code.gs =====
