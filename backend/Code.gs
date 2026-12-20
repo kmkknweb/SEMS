@@ -63,8 +63,8 @@ function setupSEMS(){
   need_(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),'กำหนด SEMS_ADMIN_EMAIL ก่อน');
   // Block public sharing before credentials or real records are created.
   const file=DriveApp.getFileById(db.getId());
-  file.setSharing(DriveApp.Access.PRIVATE,DriveApp.Permission.NONE);
-  folder.setSharing(DriveApp.Access.PRIVATE,DriveApp.Permission.NONE);
+  if(file.getSharingAccess()!==DriveApp.Access.PRIVATE) file.setSharing(DriveApp.Access.PRIVATE,DriveApp.Permission.VIEW);
+  if(folder.getSharingAccess()!==DriveApp.Access.PRIVATE) folder.setSharing(DriveApp.Access.PRIVATE,DriveApp.Permission.VIEW);
   need_(file.getSharingAccess()===DriveApp.Access.PRIVATE && folder.getSharingAccess()===DriveApp.Access.PRIVATE,'โปรดตั้ง Google Sheets และโฟลเดอร์เป็นจำกัดการเข้าถึง');
   Object.keys(SCHEMA).forEach(n=>{
    const cols=SCHEMA[n].split(',');
