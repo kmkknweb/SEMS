@@ -9,8 +9,18 @@ function copy(text,label){if(navigator.clipboard&&window.isSecureContext){naviga
 function fallback(text,label){const a=document.createElement('textarea');a.value=text;host.append(a);a.select();a.setSelectionRange(0,a.value.length);if(document.execCommand('copy')){status.textContent='คัดลอก '+label+' เรียบร้อย';a.remove();}else status.textContent='เลือกข้อความในช่องแล้วคัดลอกด้วยตนเอง';}
 for(const [name,src] of Object.entries(window.INSTALL_FILES)){
  const box=document.createElement('section');box.className='quote-card';const head=document.createElement('div');head.className='copy-head';const h=document.createElement('h3');h.textContent=name;const b=document.createElement('button');b.className='primary';b.textContent='คัดลอกทั้งไฟล์';b.onclick=()=>copy(src,name);head.append(h,b);box.append(head);
- const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='แสดงส่วนย่อยสำหรับคัดลอก';details.append(summary);
- let parts=[],cur='';for(const line of src.split('\n')){if(cur.length+line.length>3500&&cur){parts.push(cur);cur='';}cur+=line+'\n';}if(cur.trim())parts.push(cur);
+ const two=name==='Services.gs';
+ const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent=two?'แสดงโค้ด Part 1 และ Part 2':'แสดงส่วนย่อยสำหรับคัดลอก';details.append(summary);
+ let parts=[],cur='';
+ if(two){
+  box.id='services';
+  const split=src.indexOf('\nfunction closeRequest_(')+1;
+  if(split<=0)throw new Error('ไม่พบจุดแบ่ง Services.gs');
+  const slices=[src.slice(0,split),src.slice(split)];
+  parts=slices.map((p,i)=>'// ===== START Services.gs PART '+(i+1)+'/2 =====\n'+p+(p.endsWith('\n')?'':'\n')+'// ===== END Services.gs PART '+(i+1)+'/2 =====\n');
+  const note=document.createElement('p');note.className='notice';note.textContent='Part 1: ล้างโค้ดเดิมแล้ววางส่วนนี้ก่อน | Part 2: วางต่อท้าย Part 1 ในไฟล์ Services.gs เดิม ห้ามลบ Part 1 และไม่ต้องสร้างไฟล์เพิ่ม';box.append(note);
+  const quick=document.createElement('div');quick.className='actions';parts.forEach((p,i)=>{const pb=document.createElement('button');pb.className='primary';pb.textContent='คัดลอก Part '+(i+1)+' / 2';pb.onclick=()=>copy(p,name+' Part '+(i+1)+'/2');quick.append(pb);});box.append(quick);
+ }else{for(const line of src.split('\n')){if(cur.length+line.length>3500&&cur){parts.push(cur);cur='';}cur+=line+'\n';}if(cur.trim())parts.push(cur);}
  for(let i=0;i<parts.length;i++){const part=document.createElement('div');part.className='code-part';const title=document.createElement('strong');title.textContent='ส่วน '+(i+1)+' / '+parts.length+' — START → END';const btn=document.createElement('button');btn.textContent='คัดลอกส่วน '+(i+1);btn.onclick=()=>copy(parts[i],name+' ส่วน '+(i+1));const pre=document.createElement('pre');pre.textContent=parts[i];const top=document.createElement('div');top.className='copy-head';top.append(title,btn);part.append(top,pre);details.append(part);}box.append(details);host.append(box);
 }
 </script></body></html>
