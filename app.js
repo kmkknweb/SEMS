@@ -36,11 +36,26 @@ async function api(action,p={}){
  if(r.version!==V)throw Error('Apps Script ยังไม่ใช่ SEMS v'+V);
  if(!r.ok){if(/หมดอายุการเข้าสู่ระบบ|กรุณาเข้าสู่ระบบใหม่/.test(r.error)){clearSession();}throw Error(r.error||'ดำเนินการไม่สำเร็จ');}return r.data;
 }
+// UI release is independent from the Apps Script protocol version.
+const UI_VERSION=window.SEMS_CONFIG.uiVersion||V;
+document.querySelectorAll('[data-ui-version]').forEach(el=>{el.textContent='v'+UI_VERSION;el.title='SEMS เว็บไซต์ v'+UI_VERSION;});
+const eyeIcon=hidden=>'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'+(hidden?'':'<path d="m3 3 18 18"/>')+'</svg>';
+function enhancePasswords(root){
+ root.querySelectorAll('input[type="password"]').forEach(input=>{
+  if(input.closest('.password-wrap'))return;
+  const wrap=document.createElement('span'),button=document.createElement('button');wrap.className='password-wrap';button.className='password-toggle';button.type='button';
+  input.before(wrap);wrap.append(input,button);
+  const display=show=>{input.type=show?'text':'password';button.setAttribute('aria-pressed',String(show));button.setAttribute('aria-label',show?'ซ่อนรหัสผ่าน':'แสดงรหัสผ่าน');button.title=show?'ซ่อนรหัสผ่าน':'แสดงรหัสผ่าน';button.innerHTML=eyeIcon(!show);};
+  button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();display(input.type==='password');});display(false);
+ });
+}
+function resetLoginPassword(){const form=$('loginForm');form.querySelectorAll('.password-toggle[aria-pressed="true"]').forEach(b=>b.click());form.reset();}
+enhancePasswords($('loginForm'));
 function saveSession(token,remember){S.token=token;localStorage.removeItem('sems.token');sessionStorage.removeItem('sems.token');(remember?localStorage:sessionStorage).setItem('sems.token',token);}
-function clearSession(){S.token='';S.user=null;S.boot=null;S.detail=null;localStorage.removeItem('sems.token');sessionStorage.removeItem('sems.token');$('appView').hidden=true;$('loginView').hidden=false;$('loginForm').reset();if($('modal').open)$('modal').close();}
+function clearSession(){S.token='';S.user=null;S.boot=null;S.detail=null;localStorage.removeItem('sems.token');sessionStorage.removeItem('sems.token');$('appView').hidden=true;$('loginView').hidden=false;resetLoginPassword();if($('modal').open)$('modal').close();}
 let submitHandler;
 function openModal(title,body,handler,label='บันทึก'){
- const d=$('modal');if(d.open)d.close();$('modalTitle').textContent=title;$('modalBody').innerHTML=body;$('modalError').textContent='';$('modalSave').textContent=label;$('modalSave').hidden=!handler;$('modalCancel').textContent=handler?'ยกเลิก':'ปิด';submitHandler=handler;d.showModal();$('modalBody').scrollTop=0;
+ const d=$('modal');if(d.open)d.close();$('modalTitle').textContent=title;$('modalBody').innerHTML=body;enhancePasswords($('modalBody'));$('modalError').textContent='';$('modalSave').textContent=label;$('modalSave').hidden=!handler;$('modalCancel').textContent=handler?'ยกเลิก':'ปิด';submitHandler=handler;d.showModal();$('modalBody').scrollTop=0;
 }
 $('modalForm').addEventListener('submit',async e=>{e.preventDefault();if(!submitHandler)return;const handler=submitHandler,form=$('modalForm'),data=Object.fromEntries(new FormData(form));$('modalError').textContent='';$('modalSave').disabled=true;$('modalCancel').disabled=true;$('modalClose').disabled=true;try{const result=await handler(data,form);if(result!==false&&submitHandler===handler)$('modal').close();}catch(e){$('modalError').textContent=e.message;}finally{$('modalSave').disabled=false;$('modalCancel').disabled=false;$('modalClose').disabled=false;}});
 $('modalClose').onclick=$('modalCancel').onclick=()=>$('modal').close();$('modal').addEventListener('cancel',e=>{if($('modalSave').disabled)e.preventDefault();});
@@ -50,7 +65,7 @@ function actionModal(title,body,action,payload={},after=refresh,label='บัน
 function confirmAction(title,description,act,p,reason=false){actionModal(title,'<p>'+esc(description)+'</p>'+(reason?area('reason','เหตุผล','',true):''),act,p,refresh,'ยืนยัน');}
 function connection(){openModal('ตั้งค่าการเชื่อมต่อ','<p class="sub">สำหรับผู้ดูแลระบบ: ใช้ URL ของ Web app ที่เผยแพร่จาก Apps Script เวอร์ชันนี้</p>'+field('endpoint','Apps Script Web app URL',S.endpoint,'url',true)+'<p><a href="install.html" target="_blank" rel="noopener">คู่มือติดตั้งและคัดลอก Apps Script</a></p>',async(d)=>{const url=d.endpoint.trim();if(!validEndpoint(url))throw Error('URL ต้องเป็น https://script.google.com/macros/s/.../exec');let r;try{r=await (await fetch(url)).json();}catch{throw Error('เปิด Web app ไม่ได้ กรุณาเผยแพร่ให้เข้าถึงได้และใช้ URL /exec');}if(r.system!=='SEMS'||r.version!==V||!r.ready)throw Error('Web app ยังไม่ได้ติดตั้ง SEMS '+V+' หรือยังไม่รัน setupSEMS');S.endpoint=url;localStorage.setItem('sems.endpoint',url);toast('เชื่อมต่อ SEMS สำเร็จ');},'ตรวจสอบและบันทึก');}
 $('connectBtn').onclick=connection;
-$('loginForm').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));$('loginError').textContent='';busy(true);try{if(!S.endpoint)throw Error('กรุณากดตั้งค่าการเชื่อมต่อก่อน');const r=await api('login',{username:d.username,password:d.password,remember:!!d.remember});saveSession(r.token,!!d.remember);S.user=r.user;await enter();}catch(e){$('loginError').textContent=e.message;}finally{busy(false);}};
+$('loginForm').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));$('loginError').textContent='';busy(true);try{if(!S.endpoint)throw Error('กรุณากดตั้งค่าการเชื่อมต่อก่อน');const r=await api('login',{username:d.username,password:d.password,remember:!!d.remember});saveSession(r.token,!!d.remember);S.user=r.user;resetLoginPassword();await enter();}catch(e){$('loginError').textContent=e.message;}finally{busy(false);}};
 async function enter(){
  if(S.user.must_change_password){passwordModal(true);return;}
  S.boot=await api('bootstrap');S.user=S.boot.user;S.year=S.boot.year;
@@ -132,7 +147,7 @@ async function adminPage(){if(!has('admin'))throw Error('ไม่มีสิ�
  if(tab==='settings')html+=card('ตั้งค่าทั่วไป',table(['รายการ','ค่า',''],d.settings.map(s=>[esc(s.description),esc(s.value),s.key==='max_upload_mb'?btn('แก้ไข','editSetting',s.key):''])));
  if(tab==='activity')html+=card('ประวัติระบบ',table(['เวลา','ผู้ดำเนินการ','กิจกรรม','ตาราง','อ้างอิง'],d.activity.rows.map(a=>[dateFormat(a.created_at),esc(user(a.user_id)),esc(ACTIONS[a.action]||a.action),esc(a.module),esc(a.reference_id)]))+pager(d.activity));return html;
 }
-function temporaryPass(p){openModal('รหัสผ่านชั่วคราว','<p class="notice">ส่งรหัสผ่านนี้ให้ผู้ใช้งานโดยตรงเท่านั้น ผู้ใช้ต้องเปลี่ยนรหัสผ่านเมื่อเข้าสู่ระบบครั้งแรก</p><label>รหัสผ่านชั่วคราว<input id="generatedPass" value="'+esc(p)+'" readonly></label>'+btn('คัดลอกรหัสผ่าน','copyPass','','primary'),null);}
+function temporaryPass(p){openModal('รหัสผ่านชั่วคราว','<p class="notice">ส่งรหัสผ่านนี้ให้ผู้ใช้งานโดยตรงเท่านั้น ผู้ใช้ต้องเปลี่ยนรหัสผ่านเมื่อเข้าสู่ระบบครั้งแรก</p><label>รหัสผ่านชั่วคราว<input id="generatedPass" type="password" value="'+esc(p)+'" readonly></label>'+btn('คัดลอกรหัสผ่าน','copyPass','','primary'),null);}
 function userForm(u={}){actionModal(u.user_id?'แก้ไขผู้ใช้':'เพิ่มผู้ใช้',gridFields(field('full_name','ชื่อ-นามสกุล',u.full_name,'text',true),field('username','ชื่อผู้ใช้',u.username,'text',true),field('email','อีเมล',u.email,'email',true),sel('department_id','ฝ่าย',options(S.admin.departments.filter(r=>r.status==='ACTIVE'),'department_id','department_name'),u.department_id),sel('role_id','บทบาท',options(S.admin.roles.filter(r=>r.status==='ACTIVE'),'role_id','role_name'),u.role_id),sel('status','สถานะ',[['ACTIVE','ใช้งาน'],['INACTIVE','ปิดใช้งาน']],u.status||'ACTIVE')),'saveUser',{user_id:u.user_id},async r=>{await refresh();if(r.temporary_password)temporaryPass(r.temporary_password);});}
 function roleForm(r={}){openModal(r.role_id?'แก้ไขบทบาท':'เพิ่มบทบาท',field('role_name','ชื่อบทบาท',r.role_name,'text',true)+Object.entries(PERMS).filter(([id])=>id!=='admin').map(([id,n])=>'<label class="check"><input type="checkbox" name="permissions" value="'+id+'" '+(String(r.permissions||'').split(',').includes(id)?'checked':'')+'> '+esc(n)+'</label>').join('')+sel('status','สถานะ',[['ACTIVE','ใช้งาน'],['INACTIVE','ปิดใช้งาน']],r.status||'ACTIVE'),async(d,f)=>{await api('saveRole',{...d,role_id:r.role_id,permissions:new FormData(f).getAll('permissions')});$('modal').close();toast('บันทึกบทบาทแล้ว');await refresh();});}
 function deptForm(d={}){actionModal(d.department_id?'แก้ไขฝ่าย':'เพิ่มฝ่าย',field('department_name','ชื่อฝ่าย',d.department_name,'text',true)+sel('status','สถานะ',[['ACTIVE','ใช้งาน'],['INACTIVE','ปิดใช้งาน']],d.status||'ACTIVE'),'saveDepartment',{department_id:d.department_id});}
