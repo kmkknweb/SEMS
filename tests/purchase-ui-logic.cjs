@@ -12,13 +12,30 @@ vm.createContext(c);vm.runInContext(app,c);
  const comp=run('purchaseComparison(mock)');assert.match(comp,/เกิน 20%/);assert.match(comp,/140.00/);assert.match(comp,/ราคาปรับขึ้น/);
  const voucher=await run('voucherPage()');assert.match(voucher,/ใบสำคัญจ่าย/);assert.match(voucher,/140.00/);assert.match(voucher,/ไม่ใช่หลักฐานว่าได้จ่ายเงินแล้ว/);
  const detail=await run('detailPage()');assert.match(detail,/ผลการซื้อจริง/);assert.match(detail,/ใบสำคัญจ่าย/);assert.match(detail,/ส่งเอกสารให้บัญชี/);
- run('mock.purchase_actual=null');const pending=await run('detailPage()');assert.doesNotMatch(pending,/data-action="handoff"/);assert.match(pending,/บันทึกผลซื้อจริง/);await assert.rejects(run('voucherPage()'));
+ run('mock.purchase_actual=null');const pending=await run('detailPage()');assert.doesNotMatch(pending,/data-action="handoff"/);assert.match(pending,/บันทึกผลซื้อจริง/);assert.match(await run('voucherPage()'),/บันทึกผลซื้อจริงเพื่อทำใบสำคัญจ่าย/);assert.doesNotMatch(await run('voucherPage()'),/data-action="print"/);
  // Accounting navigation is review-only, including when logged in as admin.
  run("S.route='accounting';S.detailSource='accounting';S.status='HANDED_OFF';S.boot.accounting_v2=true;mock.request.status='HANDED_OFF';");
- const review=await run('detailPage()');assert.match(review,/data-action="close"/);assert.match(review,/data-id="accounting"/);assert.doesNotMatch(review,/data-action="(?:newItem|newRequest|upload|editRequest|handoff|newQuote|newSupplier|purchaseActual)"/);
+ const review=await run('detailPage()');assert.match(review,/data-action="close"/);assert.match(review,/data-action="voucher"/);assert.match(review,/data-id="accounting"/);assert.doesNotMatch(review,/data-action="(?:newItem|newRequest|upload|editRequest|handoff|newQuote|newSupplier|purchaseActual)"/);
  run("api=async()=>({stats:{},rows:[mock.request,{request_id:'draft',status:'DRAFT',title:'not sent'}],total:1,limit:30,offset:0})");
- const accountList=await run('requestPage()');assert.doesNotMatch(accountList,/สร้างเอกสาร|not sent/);assert.match(accountList,/รับเอกสารและปิดงานแล้ว/);
+ const accountList=await run('requestPage()');assert.doesNotMatch(accountList,/สร้างเอกสาร|not sent/);assert.match(accountList,/รับเอกสารและปิดงานแล้ว/);assert.match(accountList,/ทำใบสำคัญจ่าย/);
+ run("S.route='home'");assert.doesNotMatch(await run('requestPage()'),/data-action="newRequest"/);
+ run("S.route='approval'");assert.doesNotMatch(await run('requestPage()'),/data-action="newRequest"/);
+ 
  run("S.route='requests'");assert.match(await run('requestPage()'),/สร้างเอกสาร/);
  run("S.route='accounting';S.user.permissions=['create']");await assert.rejects(run('requestPage()'));
+ // Accountants can prepare a legacy handed-off voucher, but cannot create requests.
+ run("S.user.permissions=['accounting'];S.route='voucher';S.detailSource='accounting';S.requestId='r';api=async()=>mock");
+ assert.match(await run('voucherPage()'),/กรอกข้อมูลใบสำคัญจ่าย/);
+ run("S.voucherDraft={request_id:'r',purchase_date:'2026-12-21',payee:'ร้านทดสอบ',invoice_no:'ใบเสร็จ1',items:[{description:'ทดสอบ',quantity:1,unit:'รายการ',unit_price:100,amount:100}],total:100,approved:100,difference:0,percentage:0,explanation:''}");
+ const draft=await run('voucherPage()');assert.match(draft,/พิมพ์ \/ บันทึก PDF/);assert.match(draft,/100.00/);assert.match(draft,/ไม่ได้บันทึกกลับเข้าฐานข้อมูล/);
+ run("mock.request.status='DRAFT'");await assert.rejects(run('voucherPage()'));
+ run("mock.request.status='APPROVED';mock.request.expense_type='จ้างงาน/ผู้รับเหมา';S.user.permissions=['admin'];S.detailSource='requests';S.voucherDraft=null");assert.match(await run('voucherPage()'),/กรอกข้อมูลใบสำคัญจ่าย/);
+ run("globalThis.prep=null;openModal=(t,b,h)=>{globalThis.prep={t,b,h}};refresh=async()=>{};S.boot.suppliers=[];");node.close=()=>{};
+ run('voucherDraftForm()');assert.match(run('prep.b'),/ข้อมูลส่วนนี้ไม่บันทึก/);
+ await assert.rejects(run("prep.h({purchase_date:'2026-12-21',payee:'ร้านทดสอบ',invoice_no:'',amount:130,description:'ค่าจ้าง',explanation:''})"),/20%/);
+ await run("prep.h({purchase_date:'2026-12-21',payee:'ร้านทดสอบ',invoice_no:'R1',amount:130,description:'ค่าจ้าง',explanation:'รายละเอียดเพิ่มเติม'})");assert.equal(run('S.voucherDraft.total'),130);
+ assert.match(await run('voucherPage()'),/130.00/);
+ run("S.user.permissions=['approve']");await assert.rejects(run('voucherPage()'));
  console.log('PASS: purchase UI calculations, escaping, actual comparison, voucher and handoff visibility.');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
