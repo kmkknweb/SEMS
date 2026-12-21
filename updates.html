@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="th"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#631629"><meta name="description" content="สรุปการปรับปรุง SEMS จาก v1.0.0 ถึง v1.3.0 สำหรับผู้ดูแลระบบศาลเจ้าปึงเถ่ากงม่า ขอนแก่น">
+<title>สรุปการปรับปรุง SEMS v1.3.0 | ศาลเจ้าปึงเถ่ากงม่า ขอนแก่น</title>
+<link rel="icon" href="images/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--red:#631629;--dark:#44101d;--gold:#b99450;--ink:#282226;--muted:#716970;--line:#e7dfd9;--cream:#f8f5f1;--white:#fff;--green:#276e49;--shadow:0 8px 32px #3e1b1609;font-family:"Noto Sans Thai",Tahoma,sans-serif;color:var(--ink);background:var(--cream);font-size:16px}
+*{box-sizing:border-box}body{margin:0;line-height:1.65}a{color:var(--red)}a:hover{color:var(--dark)}a:focus-visible{outline:3px solid var(--gold);outline-offset:4px}img{max-width:100%;height:auto}h1,h2,h3,p{margin:0}h1{font-size:clamp(29px,4.3vw,46px);line-height:1.24;letter-spacing:-.35px}h2{font-size:clamp(23px,2.6vw,29px);line-height:1.42;color:var(--dark);margin-bottom:12px}h3{font-size:18px;line-height:1.5;margin-bottom:8px}ul,ol{padding-left:1.35em;margin:8px 0 0}li+li{margin-top:6px}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.94em;overflow-wrap:anywhere}.shell{max-width:1120px;margin:auto;padding:0 24px}
+.hero{background:linear-gradient(130deg,#761e34 0%,#631629 47%,#44101d 100%);color:white;border-bottom:4px solid var(--gold);padding:33px 0 35px}.hero-top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:28px}.brand{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:600}.brand img{width:60px;height:60px;padding:5px;background:white;border-radius:50%;object-fit:contain}.hero .tag{font-size:13px;color:#f6e3be;border:1px solid #ffffff52;padding:6px 12px;border-radius:40px;white-space:nowrap}.hero-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,340px);gap:36px;align-items:end}.hero-main p{color:#f3e1e5;font-size:17px;margin-top:12px;max-width:690px}.version{font-weight:700;font-size:clamp(25px,3.4vw,36px);letter-spacing:-.6px;white-space:nowrap}.version small{font-size:13px;font-weight:500;color:#f6e5bd;display:block;letter-spacing:0}.version-box{padding:17px 19px;border:1px solid #ffffff38;border-radius:14px;background:#ffffff0e}.version-box p{font-size:13px;color:#f6e3e6;margin-top:5px}.toplinks{display:flex;gap:9px;flex-wrap:wrap;margin-top:23px}.button{display:inline-flex;align-items:center;justify-content:center;border-radius:9px;padding:10px 16px;text-decoration:none;font-weight:700;font-size:14px;gap:6px;line-height:1.4;min-height:44px}.button.gold{background:#f0d8a2;color:#45101c}.button.light{background:transparent;border:1px solid #ffffff60;color:white}.button.red{background:var(--red);color:white}.button.outline{border:1px solid var(--line);background:white;color:var(--red)}.button:hover{filter:brightness(.96)}.nav-wrap{background:white;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}.nav{display:flex;gap:20px;overflow-x:auto;scrollbar-width:thin;white-space:nowrap;padding:13px 0}.nav a{text-decoration:none;font-size:14px;font-weight:600;color:var(--red)}.nav a:hover{text-decoration:underline}main{padding:26px 0 48px}section{scroll-margin-top:66px}.intro{display:flex;gap:16px;align-items:flex-start;background:#fff9ee;border:1px solid #ebdcb9;border-left:4px solid var(--gold);padding:16px 19px;border-radius:12px;margin-bottom:25px}.intro strong{color:#654a20}.intro p{font-size:15px}.section{margin:28px 0}.panel{background:white;border:1px solid var(--line);box-shadow:var(--shadow);border-radius:15px;padding:23px;margin-bottom:17px}.panel p+p{margin-top:8px}.split{display:grid;grid-template-columns:1.15fr .85fr;gap:24px;align-items:start}.twocol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px}.beforeafter{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:13px}.before,.after{border-radius:10px;padding:13px 14px;font-size:14px}.before{background:#f5f3f2;border:1px solid #e6e1de}.after{background:#f2f8f4;border:1px solid #d7e8dd}.before b{color:#72686c}.after b{color:var(--green)}.before b,.after b{display:block;margin-bottom:4px}.mini{font-size:13px;color:var(--muted);line-height:1.6}.overline{font-size:13px;font-weight:700;color:#9a7538;margin-bottom:6px}.mock{background:#faf8f5;border:1px solid var(--line);border-radius:12px;padding:15px}.mock-title{font-size:14px;font-weight:700;color:var(--red);padding-bottom:11px;border-bottom:1px solid var(--line);margin-bottom:10px}.permission{display:flex;align-items:center;gap:9px;margin:8px 0;font-size:14px}.square{display:inline-grid;place-items:center;width:19px;height:19px;border:1px solid #cbbeb8;border-radius:4px;flex:none;background:white}.square.yes{background:var(--red);border-color:var(--red);color:white;font-size:13px;line-height:1}.square.locked{background:#a69078;border-color:#a69078;color:white}.pill{display:inline-block;font-weight:600;font-size:11px;border-radius:20px;color:var(--green);background:#e6f3eb;padding:2px 7px;margin-left:auto;white-space:nowrap}.workflow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}.step{border:1px solid #e9dfd6;background:#fbf8f4;padding:12px;border-radius:9px;position:relative}.step+.step:before{content:"›";position:absolute;left:-11px;top:43%;color:#9f7c43;font-size:21px;font-weight:800}.step strong{color:var(--red);display:block;font-size:14px}.step span{font-size:12px;color:var(--muted);display:block;line-height:1.55;margin-top:4px}.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin-top:12px}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:#f5efea;color:var(--dark);font-weight:700;white-space:nowrap}tr:last-child td{border-bottom:0}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}tr:nth-child(even) td{background:#fcfaf8}.moneybar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:13px}.moneybox{background:white;border:1px solid var(--line);border-radius:8px;padding:9px 12px}.moneybox span{font-size:12px;color:var(--muted);display:block}.moneybox strong{font-size:20px;color:var(--red)}.delta{padding:8px 11px;margin-top:8px;background:#e8f3eb;color:#276e49;border-radius:8px;font-size:14px;font-weight:600}.section-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:11px}.section-heading h2{margin-bottom:0}.number-example{font-weight:750;font-size:clamp(25px,3.4vw,36px);color:var(--red);font-variant-numeric:tabular-nums;letter-spacing:1px;padding:19px 18px;background:#f8f2e8;border:1px solid #eadcc6;border-radius:10px;line-height:1.3}.number-example .dash{color:#9b8c7d}.number-example .year{color:#9a7437}.number-example small{display:block;letter-spacing:0;font-size:12px;font-weight:500;color:var(--muted);margin-top:8px}.pdf-preview{margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#f8f6f3;max-width:520px;justify-self:center}.pdf-preview a{display:block;background:#fff;padding:0;line-height:0}.pdf-preview img{display:block;width:100%;height:auto}.pdf-preview figcaption{padding:10px 13px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);line-height:1.55}.pdf-preview .button{margin:0 12px 13px;display:inline-flex;line-height:1.4;color:var(--red)}.timeline{display:grid;gap:0}.release{display:grid;grid-template-columns:110px 1fr;gap:15px;border-bottom:1px solid var(--line);padding:12px 0;font-size:14px}.release:last-child{border-bottom:0}.release b{color:var(--red)}.release:last-child b{color:var(--green)}.checklist{padding-left:0;list-style:none}.checklist li{display:flex;gap:9px;align-items:flex-start}.checklist li:before{content:"□";font-size:19px;color:#a5814b;line-height:1.25}.final-note{color:#604b32;background:#fff9ed;border:1px solid #e8d8b7;padding:13px 15px;border-radius:10px;margin-top:15px;font-size:14px}.footer{background:#eee8e3;padding:24px 0;color:#6f6463;font-size:13px;border-top:1px solid var(--line)}.footer .shell{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}.footer a{font-weight:600}.bottomlinks{display:flex;gap:10px;flex-wrap:wrap;margin-top:17px}.note-title{font-weight:700;color:var(--dark)}
+@media(max-width:760px){.shell{padding:0 17px}.hero{padding:23px 0 27px}.hero-top{margin-bottom:20px}.hero-main,.split,.twocol{grid-template-columns:1fr;gap:18px}.hero-main p{font-size:15px}.version-box{padding:13px 15px}.hero .tag{display:none}.brand img{width:49px;height:49px}.brand{font-size:13px}.panel{padding:17px}.beforeafter{grid-template-columns:1fr}.workflow{grid-template-columns:1fr 1fr;gap:10px}.step:nth-child(3):before{display:none}.step+.step:before{left:-9px}.section{margin:22px 0}.release{grid-template-columns:76px 1fr;gap:9px}.nav{gap:17px}.intro{padding:13px 14px}.section-heading{display:block}.section-heading .mini{margin-top:4px}.pdf-preview{width:100%;max-width:460px}th,td{padding:8px 9px}.hero .button{font-size:13px;padding:9px 13px}}
+@media(max-width:360px){.shell{padding:0 12px}.panel{padding:14px}.moneybar{grid-template-columns:1fr}.workflow{grid-template-columns:1fr}.step+.step:before{display:none}}
+@media print{body{background:white;font-size:12px}.shell{max-width:none;padding:0}.hero{background:white!important;color:var(--red);padding:0 0 12px;border-bottom:2px solid var(--gold)}.hero-main p,.hero .brand,.version-box p,.version small{color:var(--ink)}.version-box{background:white;border:1px solid var(--line)}.hero .tag,.nav-wrap,.toplinks,.bottomlinks,.footer,.button{display:none!important}.panel{box-shadow:none;break-inside:avoid;padding:12px}.section{margin:16px 0}.pdf-preview{max-width:350px}.split{gap:14px}.section-heading{margin-bottom:6px}@page{size:A4 portrait;margin:14mm}}
+</style></head>
+<body>
+<header class="hero"><div class="shell">
+ <div class="hero-top"><div class="brand"><img src="images/logo.png" alt="ตราศาลเจ้าปึงเถ่ากงม่า"><span>ศาลเจ้าปึงเถ่ากงม่า ขอนแก่น<br><small>SEMS · ระบบจัดการเอกสารค่าใช้จ่าย</small></span></div><span class="tag">สำหรับผู้ดูแลและผู้ทดสอบระบบ</span></div>
+ <div class="hero-main"><div><h1>สรุปการปรับปรุงระบบ SEMS</h1><p>เปรียบเทียบจากเวอร์ชันแรกถึงเวอร์ชันล่าสุด ก่อนส่งมอบให้ผู้รับผิดชอบทดลองใช้งานและรวบรวมข้อเสนอแนะ</p></div><div class="version-box"><div class="version"><small>เวอร์ชันที่เปรียบเทียบ</small>v1.0.0 → v1.3.0</div><p>สรุป ณ วันที่ 21 ธันวาคม 2569</p></div></div>
+ <div class="toplinks"><a class="button gold" href="#changes">อ่านสรุปการเปลี่ยนแปลง</a><a class="button light" href="index.html">เข้าสู่ระบบ SEMS</a></div>
+</div></header>
+<div class="nav-wrap"><div class="shell"><nav class="nav" aria-label="สารบัญ"><a href="#changes">สิทธิ์และเมนู</a><a href="#purchase">จัดซื้อและอนุมัติ</a><a href="#numbers">เลขที่เอกสาร</a><a href="#voucher">ใบสำคัญจ่ายและ PDF</a><a href="#system">ฐานข้อมูลและคู่มือ</a><a href="#review">รายการตรวจรับ</a></nav></div></div>
+<main class="shell">
+ <div class="intro"><div><strong>สถานะปัจจุบัน: พักการพัฒนาเพื่อทดลองใช้งาน</strong><p>เว็บไซต์ v1.3.0 เผยแพร่แล้ว การทดสอบด้วยข้อมูลจำลองผ่านตามกรณีที่ทดสอบ แต่ต้องตรวจสอบว่า Apps Script อัปเดตและ Deploy รุ่นล่าสุดแล้ว พร้อมทดลองกระบวนการจริงก่อนนำข้อมูลจริงมาใช้</p></div></div>
+ <section id="changes" class="section">
+  <div class="section-heading"><h2>ผู้ใช้งาน สิทธิ์ และเมนูการทำงาน</h2><span class="mini">v1.0.1 · v1.1.2 · v1.1.3 · v1.2.0</span></div>
+  <div class="panel split"><div>
+   <h3>กำหนดสิทธิ์เป็นรายบุคคล</h3>
+   <div class="beforeafter"><div class="before"><b>เวอร์ชันแรก</b>หนึ่งบัญชีเลือกบทบาทหลัก ต้องสร้างบทบาทผสมหากต้องการหลายหน้าที่</div><div class="after"><b>เวอร์ชันปัจจุบัน</b>หนึ่งบัญชีเลือกสิทธิ์เพิ่มเติมได้หลายอย่างโดยตรง</div></div>
+   <ul><li>ทุกบัญชีที่ยังใช้งานสามารถสร้างและเสนอขออนุมัติได้ โดยระบบบันทึกชื่อผู้เสนอจากบัญชีที่เข้าสู่ระบบ</li><li>Admin กำหนดสิทธิ์อนุมัติ บัญชี เงินสดย่อย ดูเอกสารทุกฝ่าย และจัดการระบบได้ตามความรับผิดชอบจริง</li><li>Admin มีทุกสิทธิ์โดยอัตโนมัติ สิทธิ์เพิ่มเติมเดิมของบัญชีเก่ายังคงใช้ได้</li><li>เพิ่มปุ่มดู/ซ่อนรหัสผ่าน และเลขเวอร์ชันบนหน้าจอ</li></ul>
+   </div>
+   <div><div class="mock" role="img" aria-label="ภาพประกอบการกำหนดสิทธิ์รายบุคคล"><div class="mock-title">สิทธิ์ผู้ใช้งาน</div>
+    <div class="permission"><span class="square locked">✓</span>สร้างและเสนอขออนุมัติ<span class="pill">ทุกบัญชี</span></div>
+    <div class="permission"><span class="square yes">✓</span>อนุมัติเอกสาร</div>
+    <div class="permission"><span class="square yes">✓</span>รับเอกสารฝ่ายบัญชี</div>
+    <div class="permission"><span class="square"></span>จัดการเงินสดย่อย</div>
+    <div class="permission"><span class="square"></span>ดูเอกสารทุกฝ่าย</div>
+    <div class="permission"><span class="square"></span>จัดการระบบ (Admin)</div>
+   </div><p class="mini" style="margin-top:8px">ภาพประกอบการเลือกสิทธิ์หลายรายการในบัญชีเดียว</p></div>
+  </div>
+  <div class="panel"><h3>แยกปุ่มตามหน้าที่ของเมนู</h3>
+   <p>ปุ่มสร้างเอกสารใหม่อยู่เฉพาะเมนูเสนอขออนุมัติ ไม่แสดงในหน้าอื่นแม้เข้าสู่ระบบในฐานะ Admin ผู้ใช้คนเดียวยังทำงานได้หลายหน้าที่ตามสิทธิ์ของตน</p>
+   <div class="workflow" aria-label="การแยกหน้าที่ของเมนู">
+    <div class="step"><strong>ภาพรวม</strong><span>ดูข้อมูลและสถานะเอกสาร<br>ไม่มีปุ่มสร้างเอกสาร</span></div>
+    <div class="step"><strong>เสนอขออนุมัติ</strong><span>สร้างเรื่อง เพิ่มรายการ<br>แก้ไขและส่งขออนุมัติ</span></div>
+    <div class="step"><strong>งานรออนุมัติ</strong><span>ดูและพิจารณา<br>เอกสารที่ได้รับมอบหมาย</span></div>
+    <div class="step"><strong>เอกสารส่งบัญชี</strong><span>ตรวจรับ ทำใบสำคัญจ่าย<br>และปิดงาน</span></div>
+   </div>
+   <ul><li>หน้าบัญชีเลือกดูรายการรอรับเอกสารหรือรายการปิดงานแล้วได้</li><li>ไม่ปะปนปุ่มเพิ่มเอกสารหรือแก้ไขเรื่องเสนอขอในหน้าตรวจรับของฝ่ายบัญชี</li></ul>
+  </div>
+ </section>
+ <section id="purchase" class="section">
+  <div class="section-heading"><h2>การจัดซื้อ การอนุมัติ และหลักฐาน</h2><span class="mini">v1.1.0 · v1.1.1 · v1.1.2 · v1.2.0</span></div>
+  <div class="panel split"><div>
+   <h3>จัดซื้อหลายรายการและเปรียบเทียบยอดจริง</h3>
+   <div class="beforeafter"><div class="before"><b>เวอร์ชันแรก</b>ระบุยอดเสนอเบื้องต้น และจัดการรายการแยกภายหลัง</div><div class="after"><b>เวอร์ชันปัจจุบัน</b>เพิ่มสินค้าได้หลายบรรทัดตั้งแต่สร้างเรื่อง คำนวณยอดทันที</div></div>
+   <ul><li>กรอกชื่อสินค้า จำนวน หน่วย ราคาต่อหน่วย และระบบรวมยอดอัตโนมัติ หรือใช้ยอดประมาณการรวมได้</li><li>เมื่ออนุมัติแล้ว บันทึกผลซื้อจริง วันที่ซื้อ ผู้รับเงิน เลขที่ใบเสร็จ และเอกสารหลักฐาน</li><li>เปรียบเทียบยอดที่อนุมัติกับยอดจริง ทั้งจำนวนเงินและเปอร์เซ็นต์ หากต่างเกิน 20% ต้องชี้แจง ไม่แก้ยอดอนุมัติเดิม</li></ul>
+   </div>
+   <div class="mock"><div class="mock-title">ตัวอย่างรายการซื้อจริง</div><div class="tablewrap" style="margin-top:0"><table><thead><tr><th>รายการ</th><th class="num">จำนวน</th><th class="num">ราคา/หน่วย</th><th class="num">รวม</th></tr></thead><tbody><tr><td>กระดาษ A4</td><td class="num">5 รีม</td><td class="num">120</td><td class="num">600</td></tr><tr><td>แฟ้มเอกสาร</td><td class="num">10 แฟ้ม</td><td class="num">35</td><td class="num">350</td></tr><tr><td>ปากกา</td><td class="num">10 ด้าม</td><td class="num">15</td><td class="num">150</td></tr></tbody></table></div><div class="moneybar"><div class="moneybox"><span>ยอดอนุมัติ</span><strong>1,000</strong> บาท</div><div class="moneybox"><span>ยอดซื้อจริง</span><strong>1,100</strong> บาท</div></div><div class="delta">ส่วนต่าง +100 บาท (+10%)</div><p class="mini" style="margin-top:8px">ภาพประกอบจากข้อมูลสมมติ</p></div>
+  </div>
+  <div class="twocol">
+   <div class="panel"><h3>เลือกผู้อนุมัติได้หลายคน</h3><ul><li>เลือกจาก Dropdown ที่แสดงเฉพาะบัญชีใช้งานและมีสิทธิ์อนุมัติ</li><li>เพิ่มหรือนำชื่อออกได้ และเลือกรูปแบบพร้อมกันหรือตามลำดับ</li><li>ไม่รวมผู้เสนอในรายชื่อผู้อนุมัติของเอกสารตนเอง</li><li>ยังรองรับการแจ้งทางอีเมลและแชร์ลิงก์ผ่าน LINE</li></ul></div>
+   <div class="panel"><h3>การแนบไฟล์และการบันทึก</h3><ul><li>แก้เงื่อนไขอัปโหลดที่เคยปฏิเสธโฟลเดอร์ Drive แบบแชร์ลิงก์สาธารณะ โดยคงสิทธิ์แชร์เดิม</li><li>แนบหลักฐานตามเจ้าของรายการ เช่น ใบเสนอราคาของผู้รับเหมาและใบเสร็จซื้อจริง</li><li>แจ้งช่องที่กรอกไม่ครบ แสดงสถานะกำลังบันทึกและข้อผิดพลาด ป้องกันกดบันทึกซ้ำ</li></ul></div>
+  </div>
+ </section>
+ <section id="numbers" class="section">
+  <div class="section-heading"><h2>ระบบเลขที่เอกสาร</h2><span class="mini">v1.3.0</span></div>
+  <div class="panel split"><div><h3>เลข Running Number แยกประเภทและปี พ.ศ.</h3><div class="tablewrap"><table><thead><tr><th>รหัส</th><th>ประเภทเอกสาร</th><th>ตัวอย่างเลขที่</th></tr></thead><tbody>
+   <tr><td><b>PO</b></td><td>จัดซื้อ</td><td><code>PO-2569-0001</code></td></tr><tr><td><b>WO</b></td><td>จัดจ้าง</td><td><code>WO-2569-0001</code></td></tr><tr><td><b>EX</b></td><td>ค่าใช้จ่ายทั่วไป</td><td><code>EX-2569-0001</code></td></tr><tr><td><b>UR</b></td><td>ค่าใช้จ่ายเร่งด่วน</td><td><code>UR-2569-0001</code></td></tr><tr><td><b>RC</b></td><td>ค่าใช้จ่ายประจำ</td><td><code>RC-2569-0001</code></td></tr><tr><td><b>RB</b></td><td>เบิกคืน</td><td><code>RB-2569-0001</code></td></tr><tr><td><b>PV</b></td><td>ใบสำคัญจ่าย</td><td><code>PV-2569-0001</code></td></tr><tr><td><b>PC</b></td><td>รายการเงินสดย่อย</td><td><code>PC-2569-0001</code></td></tr>
+   </tbody></table></div></div><div>
+   <div class="number-example">PO<span class="dash">-</span><span class="year">2569</span><span class="dash">-</span>0001<small>ประเภทเอกสาร · ปี พ.ศ. · เลขลำดับ</small></div>
+   <ul><li>แยกลำดับประเภทและปี เมื่อขึ้นปีใหม่เริ่มเลขใหม่อัตโนมัติ</li><li>เลขเดิมคงอยู่เมื่อแก้ไขเอกสาร และไม่นำเลขที่ยกเลิกกลับมาใช้ซ้ำ</li><li>ค้นหาได้ทั้งเลขเสนอขอและเลขใบสำคัญจ่าย</li><li>PV ใช้ปีของเอกสารต้นทาง ส่วน PC ใช้ปีของวันที่รายการเงินสด</li><li>รักษาเลขเอกสารเก่าไว้ ไม่เปลี่ยนเลขย้อนหลัง</li></ul>
+   <div class="final-note"><b>เริ่มเลขใหม่หลังทดสอบ:</b> Admin เปิดเมนูจัดการระบบ → ตั้งค่า → เริ่มเลขใหม่ ปีที่เลือก ระบบจะปฏิเสธหากยังมีเอกสารหรือรายการเงินสดในปีนั้น รวมถึงรายการยกเลิก ระบบไม่ลบข้อมูลให้อัตโนมัติ</div></div></div>
+ </section>
+ <section id="voucher" class="section">
+  <div class="section-heading"><h2>ใบสำคัญจ่ายและไฟล์ PDF</h2><span class="mini">v1.1.0 · v1.1.3 · v1.3.0</span></div>
+  <div class="panel split"><div>
+   <h3>จัดทำใบสำคัญจ่ายจากเอกสารที่อนุมัติแล้ว</h3>
+   <ul><li>มีปุ่มทำใบสำคัญจ่ายในรายการเสนอขอที่อนุมัติแล้วและหน้ารับเอกสารบัญชี</li><li>รายการจัดซื้อใช้ข้อมูลผลซื้อจริง เอกสารประเภทอื่นกรอกข้อมูลตามหลักฐาน</li><li>บันทึกใบสำคัญจ่ายและออกเลข PV ถาวร พร้อมเลขเอกสารเสนอขออ้างอิง</li><li>สามารถเปิดดู พิมพ์ และดาวน์โหลดเอกสารย้อนหลังได้ โดยใช้เลขเดิม</li><li>มีช่องลงนามผู้จัดทำ ผู้ตรวจสอบ ผู้อนุมัติจ่าย และผู้รับเงิน</li></ul>
+   <h3 style="margin-top:20px">แก้ปัญหา PDF หน้าว่าง</h3>
+   <ul><li>เปลี่ยนจากหน้าต่างพิมพ์ของเบราว์เซอร์เป็นการสร้างไฟล์ PDF โดยตรง</li><li>จัดเอกสาร A4 หลายหน้า พร้อมเลขที่เอกสารทุกหน้า</li><li>รองรับใบเสนอขอ เอกสารนำเสนอที่ประชุม ใบสำคัญจ่าย และรายงานเงินสดย่อย</li><li>PDF เป็นภาพเอกสาร อ่านและพิมพ์ได้ แต่ไม่สามารถเลือกคัดลอกข้อความโดยตรง</li></ul>
+   <div class="final-note"><b>ขอบเขต:</b> SEMS เป็นระบบส่งและยืนยันเอกสาร ไม่จ่ายเงินจริง ไม่ทำบัญชีซ้ำ และไม่บังคับระบบงบประมาณ</div>
+   <div class="bottomlinks"><a class="button red" href="release-assets/sems-v1.3.0-voucher-example.pdf" target="_blank" rel="noopener">เปิดตัวอย่างใบสำคัญจ่าย PDF</a></div>
+   </div>
+   <figure class="pdf-preview"><a href="release-assets/sems-v1.3.0-voucher-example.jpg" target="_blank" rel="noopener"><img src="release-assets/sems-v1.3.0-voucher-example.jpg" width="869" height="1228" alt="ตัวอย่างใบสำคัญจ่าย PV-2569-0001 อ้างอิง PO-2569-0001 มีรายการซื้อจริง ยอดรวมและช่องลงนาม"></a><figcaption>ภาพไฟล์ A4 ที่สร้างจากตัวส่งออก PDF ของ SEMS ด้วยข้อมูลสมมติ ไม่ใช่เอกสารหรือข้อมูลผู้ใช้จริง · กดภาพเพื่อขยาย</figcaption></figure>
+  </div>
+ </section>
+ <section id="system" class="section">
+  <div class="section-heading"><h2>ฐานข้อมูล คู่มือ และประวัติเวอร์ชัน</h2></div>
+  <div class="twocol">
+   <div class="panel"><h3>โครงสร้างระบบ</h3><ul><li>ใช้ Google Sheets และ Google Drive เดิม 16 ชีต ไม่สร้างชีตใหม่</li><li>เพิ่มคอลัมน์สำหรับผลซื้อจริง ข้อมูลใบสำคัญจ่าย และเลขรายการเงินสดย่อย</li><li>รักษาข้อมูลเดิม สิทธิ์เดิม และเลขเอกสารเดิมไว้</li><li>ใช้เว็บไซต์เป็นหน้าทำงาน ไม่มี AI ไม่มีระบบบัญชีซ้ำซ้อน</li><li>ปรับคู่มือและหน้าคัดลอก Apps Script ให้สอดคล้องกับเวอร์ชันล่าสุด</li></ul>
+   <div class="bottomlinks"><a class="button outline" href="https://kmkknweb.github.io/webportal/manuals.html?manual=sems">คู่มือผู้ใช้งาน</a><a class="button outline" href="https://kmkknweb.github.io/handover/sems.html">คู่มือผู้ดูแล</a></div></div>
+   <div class="panel"><h3>ประวัติการปรับปรุง</h3><div class="timeline">
+    <div class="release"><b>v1.0.0</b><span>ระบบพื้นฐานเสนอขออนุมัติ เอกสารและเงินสดย่อย</span></div>
+    <div class="release"><b>v1.0.1</b><span>รูปตาดูรหัสผ่านและเลขเวอร์ชัน</span></div>
+    <div class="release"><b>v1.1.0</b><span>จัดซื้อหลายรายการ ผลซื้อจริง เปรียบเทียบส่วนต่าง ใบสำคัญจ่าย</span></div>
+    <div class="release"><b>v1.1.1</b><span>ปรับการบันทึกและแจ้งข้อผิดพลาด</span></div>
+    <div class="release"><b>v1.1.2</b><span>แก้อัปโหลดและแยกหน้าบัญชี</span></div>
+    <div class="release"><b>v1.1.3</b><span>จัดปุ่มสร้างและปุ่มใบสำคัญจ่าย</span></div>
+    <div class="release"><b>v1.2.0</b><span>สิทธิ์รายบุคคลและ Dropdown ผู้อนุมัติ</span></div>
+    <div class="release"><b>v1.3.0</b><span>เลขเอกสารแยกประเภท/ปี และดาวน์โหลด PDF โดยตรง</span></div>
+   </div></div>
+  </div>
+ </section>
+ <section id="review" class="section">
+  <div class="panel"><h2>สิ่งที่ขอให้ผู้ดูแลตรวจสอบก่อนเปิดใช้งานจริง</h2>
+   <p>ขอให้ทดสอบด้วยข้อมูลสมมติและรวบรวมข้อเสนอแนะตามขั้นตอนการใช้งานจริงของศาลเจ้า</p>
+   <ul class="checklist"><li>บัญชีผู้ใช้ทุกคนและการกำหนดสิทธิ์เพิ่มเติม</li><li>สร้างเอกสารหลายรายการ ส่งอนุมัติ และบันทึกผลซื้อจริง รวมถึงกรณีส่วนต่างเกิน 20%</li><li>การแนบและเปิดเอกสารหลักฐาน ส่งผ่าน LINE หรืออีเมล</li><li>การรับเอกสารฝ่ายบัญชี ออกเลขใบสำคัญจ่ายและดาวน์โหลด PDF บนมือถือและคอมพิวเตอร์</li><li>เลขเอกสารแยกตามประเภทและปี รวมถึงการบันทึกเงินสดย่อย</li><li>ตรวจสิทธิ์แชร์ Drive ตามนโยบายของศาลเจ้า และจำกัดการเข้าถึง Sheets ฐานข้อมูล เนื่องจากมีข้อมูลผู้ใช้งาน</li><li>เก็บสำรองข้อมูลและล้างข้อมูลทดสอบอย่างครบถ้วนก่อนเริ่มเลขใหม่เมื่อพร้อมใช้งานจริง</li></ul>
+   <div class="final-note">หน้าเว็บนี้เป็นเอกสารสรุปการเปลี่ยนแปลง ไม่ใช่การรับรองว่าระบบผ่านการตรวจรับจริง การพัฒนาฟังก์ชันพักไว้ที่ v1.3.0 จนกว่าจะได้รับข้อเสนอแนะจากผู้รับผิดชอบระบบ</div>
+   <div class="bottomlinks"><a class="button red" href="index.html">เข้าสู่ระบบเพื่อทดลองใช้งาน</a><a class="button outline" href="#changes">กลับไปอ่านการเปลี่ยนแปลง</a></div>
+  </div>
+ </section>
+</main>
+<footer class="footer"><div class="shell"><span>SEMS · ศาลเจ้าปึงเถ่ากงม่า ขอนแก่น · สรุปถึง v1.3.0</span><a href="https://kmkknweb.github.io/webportal/">กลับเว็บไซต์ Portal</a></div></footer>
+</body></html>
