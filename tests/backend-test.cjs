@@ -61,9 +61,27 @@ assert.equal(run("requestDetail_({request_id:req},ap1).purchase_actual.total"),1
 run("receive_({request_id:req,receiving_note:'done',received_at:'2026-12-19'},staff)");
 
 run("handoff_({request_id:req},staff)");
+run("globalThis.accountant={user_id:'acct',permissions:['accounting']}");
+throws("listRequests_({year:2569,scope:'accounting'},staff)");
+assert.equal(run("listRequests_({year:2569,scope:'accounting'},accountant).rows[0].status"),'HANDED_OFF');
+assert.equal(run("listRequests_({year:2570,scope:'accounting'},admin).total"),0);
+throws("owner_(accountant,{requester_id:'acct'})");
 throws("closeRequest_({request_id:req},staff)");
 run("closeRequest_({request_id:req},admin)");
 assert.equal(run("q().status"),'CLOSED');
+assert.equal(run("listRequests_({year:2569,scope:'accounting'},accountant).rows[0].status"),'CLOSED');
+assert.equal(run("listRequests_({year:2569,scope:'accounting',status:'HANDED_OFF'},accountant).total"),0);
+// Public folder mock: no explicit sharing methods exist; authorization, size and file signature remain enforced.
+run(`globalThis.mockDrive={getFoldersByName:()=>({hasNext:()=>true,next:()=>mockDrive}),createFile:()=>({getId:()=>'mock-drive-file',setTrashed:()=>{}})};
+folder_=()=>mockDrive; Utilities.base64Decode=()=>[137,80,78,71,13,10,26,10]; Utilities.newBlob=()=>({});
+globalThis.uploadPayload={reference_type:'REQUEST',reference_id:req2,mime_type:'image/png',file_name:'receipt.png',content:'mock'};`);
+throws("upload_(uploadPayload,outsider)");
+throws("upload_(uploadPayload,accountant)");
+throws("upload_({...uploadPayload,mime_type:'application/pdf'},staff)");
+assert.equal(typeof run("upload_(uploadPayload,staff)"),'string');
+assert.equal(run("rows_('DOCUMENTS').length"),1);
+assert.equal(run("rows_('DOCUMENTS')[0].drive_file_id"),'mock-drive-file');
+assert.equal(run("listRequests_({year:2570,scope:'accounting'},admin).total"),0);
 throws("savePurchaseActual_(actualPayload,staff)");
 run("saveCash_({fund_id:fund,transaction_type:'RECEIVE',transaction_date:'2026-12-01',description:'received',amount:1000},staff)");
 run("saveCash_({fund_id:fund,transaction_type:'SPEND',transaction_date:'2027-01-02',description:'bill',amount:300},staff)");

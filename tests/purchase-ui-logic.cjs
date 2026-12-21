@@ -13,5 +13,12 @@ vm.createContext(c);vm.runInContext(app,c);
  const voucher=await run('voucherPage()');assert.match(voucher,/ใบสำคัญจ่าย/);assert.match(voucher,/140.00/);assert.match(voucher,/ไม่ใช่หลักฐานว่าได้จ่ายเงินแล้ว/);
  const detail=await run('detailPage()');assert.match(detail,/ผลการซื้อจริง/);assert.match(detail,/ใบสำคัญจ่าย/);assert.match(detail,/ส่งเอกสารให้บัญชี/);
  run('mock.purchase_actual=null');const pending=await run('detailPage()');assert.doesNotMatch(pending,/data-action="handoff"/);assert.match(pending,/บันทึกผลซื้อจริง/);await assert.rejects(run('voucherPage()'));
+ // Accounting navigation is review-only, including when logged in as admin.
+ run("S.route='accounting';S.detailSource='accounting';S.status='HANDED_OFF';S.boot.accounting_v2=true;mock.request.status='HANDED_OFF';");
+ const review=await run('detailPage()');assert.match(review,/data-action="close"/);assert.match(review,/data-id="accounting"/);assert.doesNotMatch(review,/data-action="(?:newItem|newRequest|upload|editRequest|handoff|newQuote|newSupplier|purchaseActual)"/);
+ run("api=async()=>({stats:{},rows:[mock.request,{request_id:'draft',status:'DRAFT',title:'not sent'}],total:1,limit:30,offset:0})");
+ const accountList=await run('requestPage()');assert.doesNotMatch(accountList,/สร้างเอกสาร|not sent/);assert.match(accountList,/รับเอกสารและปิดงานแล้ว/);
+ run("S.route='requests'");assert.match(await run('requestPage()'),/สร้างเอกสาร/);
+ run("S.route='accounting';S.user.permissions=['create']");await assert.rejects(run('requestPage()'));
  console.log('PASS: purchase UI calculations, escaping, actual comparison, voucher and handoff visibility.');
 })().catch(e=>{console.error(e);process.exitCode=1});
