@@ -1,11 +1,55 @@
 // ===== START Services.gs =====
 // Requests and approval documents
 const TYPES_=['จัดซื้อ','จ้างงาน/ผู้รับเหมา','ค่าใช้จ่ายทั่วไป','เร่งด่วน','ประจำ','เบิกคืน'];
+const NUMBER_PREFIX_={'จัดซื้อ':'PO','จ้างงาน/ผู้รับเหมา':'WO','ค่าใช้จ่ายทั่วไป':'EX','เร่งด่วน':'UR','ประจำ':'RC','เบิกคืน':'RB'};
+function numberingReady_(){return ['REQUESTS','PETTY_CASH_TRANSACTIONS'].every(n=>headers_(sheet_(n)).join(',')===SCHEMA[n]);}
+function nextDocumentNo_(prefix,y){
+ const year=year_(y);need_([...Object.values(NUMBER_PREFIX_),'PV','PC'].includes(prefix),'ประเภทเลขเอกสารไม่ถูกต้อง');
+ const key='number_seq:'+year+':'+prefix,stem=prefix+'-'+year+'-',counter=maybe_('SETTINGS',key);
+ let max=counter?Number(counter.value):0;need_(Number.isSafeInteger(max)&&max>=0,'ตัวนับเลขเอกสารไม่ถูกต้อง');
+ const table=prefix==='PC'?'PETTY_CASH_TRANSACTIONS':'REQUESTS',field=prefix==='PC'?'transaction_no':prefix==='PV'?'voucher_no':'request_no';
+ rows_(table).forEach(r=>{const value=String(r[field]||'');if(value.startsWith(stem)&&/^\d+$/.test(value.slice(stem.length)))max=Math.max(max,Number(value.slice(stem.length)));});
+ need_(Number.isSafeInteger(max+1),'เลขเอกสารเกินกำหนด');const next=max+1;
+ if(counter)update_('SETTINGS',key,{value:next});else add_('SETTINGS',{key,value:next,description:'ตัวนับเลขเอกสารภายใน'});
+ return stem+String(next).padStart(4,'0');
+}
+function resetNumbering_(p,u){
+ requirePerm_(u,'admin');const year=year_(p.year);need_(p.confirm==='RESET '+year,'กรุณาพิมพ์ RESET '+year+' เพื่อยืนยัน');
+ need_(!rows_('REQUESTS').some(r=>same_(r.year,year))&&!rows_('PETTY_CASH_TRANSACTIONS').some(t=>same_(t.year,year)),'ยังมีเอกสารหรือรายการเงินสดย่อยในปีนี้ (รวมรายการยกเลิก) ต้องนำข้อมูลทดสอบออกอย่างครบถ้วนก่อน ระบบจะไม่ลบข้อมูลให้');
+ const keys=rows_('SETTINGS').filter(r=>String(r.key).startsWith('number_seq:'+year+':')).map(r=>r.key);
+ keys.forEach(key=>remove_('SETTINGS',key));log_(u,'RESET_NUMBERING','SETTINGS',String(year),'',keys);return {year,reset:keys.length};
+}
+function voucherRecord_(r){
+ if(!r.voucher_no&&!r.voucher_json)return null;
+ need_(r.voucher_no&&r.voucher_json,'ข้อมูลใบสำคัญจ่ายไม่สมบูรณ์');let v;try{v=JSON.parse(String(r.voucher_json));}catch(e){need_(false,'ข้อมูลใบสำคัญจ่ายผิดรูปแบบ');}
+ need_(v&&Array.isArray(v.items)&&v.items.length&&Number.isFinite(v.total),'ข้อมูลใบสำคัญจ่ายไม่สมบูรณ์');return {...v,voucher_no:String(r.voucher_no)};
+}
+function saveVoucher_(p,u){
+ const r=request_(u,p.request_id),ready=['APPROVED','RECEIVED','HANDED_OFF','CLOSED'].includes(r.status);
+ need_(ready&&((perm_(u,'create')&&(perm_(u,'admin')||same_(r.requester_id,u.user_id)))||(perm_(u,'accounting')&&['HANDED_OFF','CLOSED'].includes(r.status))),'ยังไม่พร้อมหรือไม่มีสิทธิ์จัดทำใบสำคัญจ่าย');
+ const prior=voucherRecord_(r),actual=purchaseActual_(r);let snapshot;
+ if(actual){
+  need_(!actual.requires_explanation||!!txt_(actual.explanation),'กรุณาระบุคำชี้แจงก่อนจัดทำใบสำคัญจ่าย');
+  if(prior&&prior.source==='purchase'&&same_(prior.source_revision,actual.revision))return prior;
+  snapshot={...actual,source:'purchase',source_revision:actual.revision};
+ }else{
+  need_(r.expense_type!=='จัดซื้อ'||['HANDED_OFF','CLOSED'].includes(r.status),'กรุณาบันทึกผลซื้อจริงก่อน');
+  if(!p.details&&prior)return prior;
+  const d=p.details||{},total=number_(d.amount,'ยอดตามหลักฐาน',.01,1e10),approved=number_(r.amount,'ยอดอนุมัติ',.01,1e10);
+  const delta=Math.round(total*100)-Math.round(approved*100),base=Math.round(approved*100),requires_explanation=Math.abs(delta)*100>20*base;
+  snapshot={source:'manual',purchase_date:date_(d.purchase_date),payee:required_(d.payee,'ชื่อผู้รับเงิน',250),invoice_no:txt_(d.invoice_no,150),items:[{description:required_(d.description,'รายการตามหลักฐาน',2000),quantity:1,unit:'รายการ',unit_price:total,amount:total}],total,approved,difference:delta/100,percentage:Math.round(delta/base*10000)/100,requires_explanation,explanation:requires_explanation?required_(d.explanation,'คำชี้แจงส่วนต่างเกิน 20%',2000):txt_(d.explanation,2000)};
+ }
+ const voucherNo=r.voucher_no||nextDocumentNo_('PV',r.year);
+ const record={...snapshot,issued_by:prior?.issued_by||u.user_id,issued_at:prior?.issued_at||now_(),updated_by:u.user_id,updated_at:now_()};
+ const json=JSON.stringify(record);need_(json.length<=45000,'รายละเอียดใบสำคัญจ่ายยาวเกินกำหนด');
+ update_('REQUESTS',r.request_id,{voucher_no:voucherNo,voucher_json:json,updated_at:now_()});
+ log_(u,'SAVE_VOUCHER','REQUESTS',r.request_id,prior||'',{voucher_no:voucherNo,...record});return {voucher_no:voucherNo,...record};
+}
 function canView_(u,r){return perm_(u,'view_all')||(perm_(u,'accounting')&&['HANDED_OFF','CLOSED'].includes(r.status))||same_(r.requester_id,u.user_id)||rows_('APPROVALS').some(a=>same_(a.request_id,r.request_id)&&same_(a.approver_id,u.user_id));}
 function request_(u,id){const r=get_('REQUESTS',id);need_(canView_(u,r),'คุณไม่มีสิทธิ์ดูเอกสารนี้');return r;}
 function owner_(u,r){requirePerm_(u,'create');need_(perm_(u,'admin')||same_(r.requester_id,u.user_id),'เฉพาะเจ้าของเอกสารหรือผู้ดูแล');}
 function editable_(u,r){owner_(u,r);need_(['DRAFT','RETURNED','REJECTED'].includes(r.status),'สถานะนี้ไม่สามารถแก้ไขได้');}
-function bootstrap_(p,u){return {user:publicUser_(u),departments:list_('DEPARTMENTS'),users:userNames_(),suppliers:list_('SUPPLIERS'),funds:fundsFor_(u),types:TYPES_,purchase_v2:purchaseReady_(),accounting_v2:true,max_upload_mb:Number(setting_('max_upload_mb',8)),year:Number(today_().slice(0,4))+543};}
+function bootstrap_(p,u){return {user:publicUser_(u),departments:list_('DEPARTMENTS'),users:userNames_(),suppliers:list_('SUPPLIERS'),funds:fundsFor_(u),types:TYPES_,purchase_v2:purchaseReady_(),accounting_v2:true,numbering_v2:numberingReady_(),max_upload_mb:Number(setting_('max_upload_mb',8)),year:Number(today_().slice(0,4))+543};}
 function listRequests_(p,u){
  const accounting=p.scope==='accounting';if(accounting)requirePerm_(u,'accounting');if(p.mine==='approval')requirePerm_(u,'approve');
  const year=year_(p.year),query=txt_(p.query,150).toLowerCase();
@@ -13,21 +57,21 @@ function listRequests_(p,u){
  const stats={};arr.forEach(r=>stats[r.status]=(stats[r.status]||0)+1);
  const pending=rows_('APPROVALS').filter(a=>same_(a.approver_id,u.user_id)&&a.status==='PENDING').map(a=>a.request_id);
  arr=arr.filter(r=>(!p.status||r.status===p.status)&&(p.mine!=='approval'||pending.includes(r.request_id))&&(!query||[r.request_no,r.title,r.description].join(' ').toLowerCase().includes(query)));
- arr=arr.map(({purchase_actual_json,...r})=>r);arr.sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at)));return {...page_(arr,p),stats,pending:pending.length};
+ arr=arr.map(({purchase_actual_json,voucher_json,...r})=>r);arr.sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at)));return {...page_(arr,p),stats,pending:pending.length};
 }
-function requestDetail_(p,u){const r=request_(u,p.request_id),id=r.request_id,items=list_('REQUEST_ITEMS',v=>same_(v.request_id,id)),quotes=list_('QUOTATIONS',v=>same_(v.request_id,id)),approvals=list_('APPROVALS',v=>same_(v.request_id,id)),handoffs=list_('ACCOUNTING_HANDOFF',v=>v.reference_type==='REQUEST'&&same_(v.reference_id,id));const refs=new Set([id,...quotes.map(q=>q.quotation_id),...handoffs.map(h=>h.handoff_id)]);const {purchase_actual_json,...publicRequest}=strip_(r);return {request:publicRequest,purchase_actual:purchaseActual_(r),items,quotes,approvals,handoffs,documents:list_('DOCUMENTS',d=>active_(d)&&refs.has(d.reference_id)).map(docPublic_),history:list_('ACTIVITY_LOG',a=>same_(a.reference_id,id)).reverse()};}
+function requestDetail_(p,u){const r=request_(u,p.request_id),id=r.request_id,items=list_('REQUEST_ITEMS',v=>same_(v.request_id,id)),quotes=list_('QUOTATIONS',v=>same_(v.request_id,id)),approvals=list_('APPROVALS',v=>same_(v.request_id,id)),handoffs=list_('ACCOUNTING_HANDOFF',v=>v.reference_type==='REQUEST'&&same_(v.reference_id,id));const refs=new Set([id,...quotes.map(q=>q.quotation_id),...handoffs.map(h=>h.handoff_id)]);const {purchase_actual_json,voucher_json,...publicRequest}=strip_(r);return {request:publicRequest,purchase_actual:purchaseActual_(r),voucher:voucherRecord_(r),items,quotes,approvals,handoffs,documents:list_('DOCUMENTS',d=>active_(d)&&refs.has(d.reference_id)).map(docPublic_),history:list_('ACTIVITY_LOG',a=>same_(a.reference_id,id)).reverse()};}
 function saveRequest_(p,u){
  requirePerm_(u,'create');const old=p.request_id?request_(u,p.request_id):null;if(old)editable_(u,old);
  const y=old?old.year:year_(p.year),dept=perm_(u,'admin')?required_(p.department_id,'ฝ่าย',80):u.department_id;deptValid_(dept);
- need_(TYPES_.includes(p.expense_type),'ประเภทไม่ถูกต้อง');
+ need_(TYPES_.includes(p.expense_type),'ประเภทไม่ถูกต้อง');if(old&&/^(PO|WO|EX|UR|RC|RB)-/.test(String(old.request_no)))need_(p.expense_type===old.expense_type,'ประเภทสัมพันธ์กับเลขเอกสาร หากเลือกผิดให้ยกเลิกและสร้างใหม่');
  if(p.purchase_items!==undefined)need_(purchaseReady_(),'กรุณาอัปเกรดฐานข้อมูลก่อน');
  const initialItems=p.purchase_items===undefined?null:purchaseItems_(p.purchase_items,false);
  need_(!initialItems||(!old&&p.expense_type==='จัดซื้อ'),'เพิ่มรายการหลายบรรทัดได้เฉพาะเอกสารจัดซื้อใหม่');
  const patch={title:required_(p.title,'ชื่อเรื่อง',250),expense_type:p.expense_type,department_id:dept,description:txt_(p.description),reason:txt_(p.reason),due_date:date_(p.due_date,true),updated_at:now_()};
  if(!old||(!old.selected_quotation_id&&!rows_('REQUEST_ITEMS').some(i=>same_(i.request_id,old.request_id))))patch.amount=number_(p.amount||0,'จำนวนเงิน');
  if(old){update_('REQUESTS',old.request_id,patch);log_(u,'EDIT','REQUESTS',old.request_id,'',patch);return old.request_id;}
- const id=id_(),prefix='SEMS-'+y+'-',max=rows_('REQUESTS').filter(r=>same_(r.year,y)).reduce((m,r)=>Math.max(m,Number(String(r.request_no).split('-').pop())||0),0);
- add_('REQUESTS',{request_id:id,request_no:prefix+String(max+1).padStart(4,'0'),year:y,requester_id:u.user_id,approval_round:0,status:'DRAFT',created_at:now_(),...patch,...(initialItems&&initialItems.length?{amount:0}:{})});if(initialItems&&initialItems.length){appendPurchaseItems_(id,initialItems);recalc_(get_('REQUESTS',id));}log_(u,'CREATE','REQUESTS',id);return id;
+ const id=id_(),requestNo=nextDocumentNo_(NUMBER_PREFIX_[p.expense_type],y);
+ add_('REQUESTS',{request_id:id,request_no:requestNo,year:y,requester_id:u.user_id,approval_round:0,status:'DRAFT',created_at:now_(),...patch,...(initialItems&&initialItems.length?{amount:0}:{})});if(initialItems&&initialItems.length){appendPurchaseItems_(id,initialItems);recalc_(get_('REQUESTS',id));}log_(u,'CREATE','REQUESTS',id);return id;
 }
 function recalc_(r){const items=rows_('REQUEST_ITEMS').filter(i=>same_(i.request_id,r.request_id));const q=r.selected_quotation_id?maybe_('QUOTATIONS',r.selected_quotation_id):null;const amount=q?Number(q.amount):Math.round(items.reduce((s,i)=>s+Number(i.amount),0)*100)/100;update_('REQUESTS',r.request_id,{amount,updated_at:now_()});}
 function saveItem_(p,u){const r=request_(u,p.request_id);editable_(u,r);const q=number_(p.quantity,'จำนวน',0.01),price=number_(p.unit_price,'ราคาต่อหน่วย');const patch={request_id:r.request_id,description:required_(p.description,'รายการ',500),quantity:q,unit:txt_(p.unit,50),unit_price:price,amount:Math.round(q*price*100)/100};if(p.item_id){need_(same_(get_('REQUEST_ITEMS',p.item_id).request_id,r.request_id),'รายการไม่ตรง');update_('REQUEST_ITEMS',p.item_id,patch);}else add_('REQUEST_ITEMS',{item_id:id_(),...patch});recalc_(r);return true;}
@@ -114,7 +158,7 @@ function fund_(u,id,write=false){const f=get_('PETTY_CASH_FUNDS',id);need_(fundV
 function signed_(t){return (t.transaction_type==='RECEIVE'?1:-1)*Number(t.amount);}
 function cash_(p,u){const f=fund_(u,p.fund_id),y=year_(p.year),all=list_('PETTY_CASH_TRANSACTIONS',t=>same_(t.fund_id,f.fund_id)&&t.status==='ACTIVE');let balance=Math.round(all.filter(t=>Number(t.year)<y).reduce((s,t)=>s+signed_(t),0)*100)/100;const opening=balance;const list=all.filter(t=>same_(t.year,y)).sort((a,b)=>String(a.transaction_date).localeCompare(String(b.transaction_date))||String(a.created_at).localeCompare(String(b.created_at))).map(t=>({...t,balance:balance=Math.round((balance+signed_(t))*100)/100}));const result=page_(list.reverse(),p),refs=new Set(result.rows.map(t=>t.transaction_id));return {...result,fund:strip_(f),opening,balance,documents:list_('DOCUMENTS',d=>d.reference_type==='CASH'&&refs.has(d.reference_id)&&active_(d)).map(docPublic_),handoffs:list_('ACCOUNTING_HANDOFF',h=>h.reference_type==='CASH'&&refs.has(h.reference_id))};}
 function checkCashBalance_(id,add,exclude){let arr=rows_('PETTY_CASH_TRANSACTIONS').filter(t=>same_(t.fund_id,id)&&active_(t)&&!same_(t.transaction_id,exclude));if(add)arr.push(add);arr.sort((a,b)=>String(a.transaction_date).localeCompare(String(b.transaction_date))||String(a.created_at).localeCompare(String(b.created_at)));let bal=0;for(const t of arr){bal=Math.round((bal+signed_(t))*100)/100;need_(bal>=0,'ยอดเงินสดคงเหลือติดลบ ณ วันที่ '+t.transaction_date);}}
-function saveCash_(p,u){const f=fund_(u,p.fund_id,true);need_(['RECEIVE','SPEND','RETURN'].includes(p.transaction_type),'ประเภทไม่ถูกต้อง');const date=date_(p.transaction_date),year=Number(date.slice(0,4))+543;const t={transaction_id:id_(),fund_id:f.fund_id,year,transaction_date:date,transaction_type:p.transaction_type,description:required_(p.description,'รายละเอียด'),amount:number_(p.amount,'จำนวนเงิน',0.01),recorded_by:u.user_id,created_at:now_(),status:'ACTIVE'};checkCashBalance_(f.fund_id,t);add_('PETTY_CASH_TRANSACTIONS',t);log_(u,'CREATE','PETTY_CASH_TRANSACTIONS',t.transaction_id);return t.transaction_id;}
+function saveCash_(p,u){const f=fund_(u,p.fund_id,true);need_(['RECEIVE','SPEND','RETURN'].includes(p.transaction_type),'ประเภทไม่ถูกต้อง');const date=date_(p.transaction_date),year=Number(date.slice(0,4))+543;const t={transaction_id:id_(),fund_id:f.fund_id,year,transaction_date:date,transaction_type:p.transaction_type,description:required_(p.description,'รายละเอียด'),amount:number_(p.amount,'จำนวนเงิน',0.01),recorded_by:u.user_id,created_at:now_(),status:'ACTIVE'};checkCashBalance_(f.fund_id,t);t.transaction_no=nextDocumentNo_('PC',year);add_('PETTY_CASH_TRANSACTIONS',t);log_(u,'CREATE','PETTY_CASH_TRANSACTIONS',t.transaction_id);return t.transaction_id;}
 function voidCash_(p,u){const t=get_('PETTY_CASH_TRANSACTIONS',p.transaction_id);fund_(u,t.fund_id,true);need_(active_(t),'รายการถูกยกเลิกแล้ว');need_(!rows_('ACCOUNTING_HANDOFF').some(h=>h.reference_type==='CASH'&&same_(h.reference_id,t.transaction_id)),'ส่งให้บัญชีแล้ว');const reason=required_(p.reason,'เหตุผล');checkCashBalance_(t.fund_id,null,t.transaction_id);update_('PETTY_CASH_TRANSACTIONS',t.transaction_id,{status:'VOID'});log_(u,'VOID','PETTY_CASH_TRANSACTIONS',t.transaction_id,'',reason);return true;}
 function cashHandoff_(p,u){const t=get_('PETTY_CASH_TRANSACTIONS',p.transaction_id);fund_(u,t.fund_id,!p.confirm);need_(active_(t),'รายการไม่อยู่ในสถานะใช้งาน');const h=rows_('ACCOUNTING_HANDOFF').find(h=>h.reference_type==='CASH'&&same_(h.reference_id,t.transaction_id));if(p.confirm){requirePerm_(u,'accounting');need_(h&&h.status==='SENT','ยังไม่มีการส่งเอกสาร');update_('ACCOUNTING_HANDOFF',h.handoff_id,{status:'RECEIVED',received_by:u.user_id,received_at:now_()});return true;}need_(!h,'ส่งแล้ว');add_('ACCOUNTING_HANDOFF',{handoff_id:id_(),reference_type:'CASH',reference_id:t.transaction_id,year:t.year,sent_by:u.user_id,sent_at:now_(),status:'SENT',notes:txt_(p.notes)});return true;}
 function saveFund_(p,u){requirePerm_(u,'admin');deptValid_(p.department_id);const cust=get_('USERS',p.custodian_id);need_(active_(cust)&&rolePermissions_(cust.role_id).some(x=>x==='cash'||x==='admin'),'ผู้ถือเงินต้องมีสิทธิ์เงินสดย่อย');const id=p.fund_id||id_(),patch={fund_name:required_(p.fund_name,'ชื่อกองเงิน',200),department_id:p.department_id,custodian_id:p.custodian_id,authorized_amount:number_(p.authorized_amount||0,'วงเงิน'),status:p.status==='INACTIVE'?'INACTIVE':'ACTIVE'};if(p.fund_id)update_('PETTY_CASH_FUNDS',id,patch);else add_('PETTY_CASH_FUNDS',{fund_id:id,...patch});log_(u,'SAVE_FUND','PETTY_CASH_FUNDS',id,'',patch);return id;}
@@ -137,3 +181,4 @@ function upload_(p,u){const y=docRef_(u,p.reference_type,p.reference_id,true),mi
 function download_(p,u){const d=get_('DOCUMENTS',p.document_id);need_(active_(d),'เอกสารถูกนำออก');docRef_(u,d.reference_type,d.reference_id,false);const file=DriveApp.getFileById(d.drive_file_id);need_(file.getSize()<=8*1024*1024,'ไฟล์มีขนาดเกินกำหนด');return {file_name:d.file_name,mime_type:d.mime_type,content:Utilities.base64Encode(file.getBlob().getBytes())};}
 function removeDoc_(p,u){const d=get_('DOCUMENTS',p.document_id);need_(active_(d),'เอกสารถูกนำออกแล้ว');docRef_(u,d.reference_type,d.reference_id,true);update_('DOCUMENTS',d.document_id,{status:'REMOVED'});log_(u,'REMOVE_DOCUMENT','DOCUMENTS',d.document_id);return true;}
 // ===== END Services.gs =====
+

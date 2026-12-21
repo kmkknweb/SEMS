@@ -1,0 +1,21 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path'),crypto=require('node:crypto');
+const c={console,Utilities:{getUuid:()=>crypto.randomUUID()},Date};vm.createContext(c);
+for(const f of ['Code.gs','Utilities.gs','Auth.gs','Services.gs'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../backend',f),'utf8'),c);
+const run=s=>vm.runInContext(s,c);
+run(`
+ const mem=Object.fromEntries(Object.keys(SCHEMA).map(k=>[k,[]]));
+ const hdr=Object.fromEntries(Object.entries(SCHEMA).map(([k,v])=>[k,v.split(',')]));
+ hdr.REQUESTS=hdr.REQUESTS.slice(0,-2);hdr.PETTY_CASH_TRANSACTIONS=hdr.PETTY_CASH_TRANSACTIONS.slice(0,-1);
+ const sheets=Object.fromEntries(Object.keys(hdr).map(n=>[n,{getMaxColumns:()=>30,insertColumnsAfter:()=>{},getRange:(r,col,rr,cc)=>({setValues:vs=>{hdr[n].splice(col-1,cc,...vs[0]);}})}]));
+ sheet_=n=>sheets[n];headers_=sh=>hdr[Object.keys(sheets).find(k=>sheets[k]===sh)];rows_=n=>mem[n];add_=(n,o)=>(mem[n].push({...o}),o);update_=(n,id,p)=>({...Object.assign(get_(n,id),p)});props_=()=>({getProperty:()=> '1'});locked_=fn=>fn();
+ add_('REQUESTS',{request_id:'r',request_no:'SEMS-2569-0007',year:2569,title:'old'});
+ add_('PETTY_CASH_TRANSACTIONS',{transaction_id:'t',year:2569,transaction_date:'2026-12-01',created_at:'2026-12-01T10:00:00Z',status:'ACTIVE'});
+ upgradeDocumentNumbersSEMS();
+`);
+assert.equal(run('numberingReady_()'),true);
+assert.equal(run("get_('REQUESTS','r').request_no"),'SEMS-2569-0007');
+assert.equal(run("get_('PETTY_CASH_TRANSACTIONS','t').transaction_no"),'PC-2569-0001');
+run('upgradeDocumentNumbersSEMS()');
+assert.equal(run("get_('PETTY_CASH_TRANSACTIONS','t').transaction_no"),'PC-2569-0001');
+assert.equal(run("nextDocumentNo_('PC',2569)"),'PC-2569-0002');
+console.log('PASS: append-only idempotent migration and historical cash backfill.');

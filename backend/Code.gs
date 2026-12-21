@@ -9,13 +9,13 @@ const SCHEMA = {
  DEPARTMENTS:'department_id,department_name,status',
  SESSIONS:'session_id,token_hash,user_id,created_at,expires_at,revoked_at',
  SUPPLIERS:'supplier_id,supplier_name,contact_person,phone,email,address,notes,status',
- REQUESTS:'request_id,request_no,year,title,expense_type,department_id,requester_id,description,reason,amount,selected_quotation_id,selection_reason,approval_mode,approval_round,status,created_at,updated_at,due_date,receiving_note,received_at,purchase_actual_json',
+ REQUESTS:'request_id,request_no,year,title,expense_type,department_id,requester_id,description,reason,amount,selected_quotation_id,selection_reason,approval_mode,approval_round,status,created_at,updated_at,due_date,receiving_note,received_at,purchase_actual_json,voucher_no,voucher_json',
  REQUEST_ITEMS:'item_id,request_id,description,quantity,unit,unit_price,amount',
  QUOTATIONS:'quotation_id,request_id,supplier_id,quotation_no,quotation_date,amount,delivery_days,warranty,conditions,notes,created_at',
  APPROVALS:'approval_id,request_id,approval_round,approver_id,step_order,status,decision,comments,assigned_at,decision_at',
  DOCUMENTS:'document_id,reference_type,reference_id,year,file_name,drive_file_id,mime_type,uploaded_by,uploaded_at,status',
  PETTY_CASH_FUNDS:'fund_id,fund_name,department_id,custodian_id,authorized_amount,status',
- PETTY_CASH_TRANSACTIONS:'transaction_id,fund_id,year,transaction_date,transaction_type,description,amount,recorded_by,created_at,status',
+ PETTY_CASH_TRANSACTIONS:'transaction_id,fund_id,year,transaction_date,transaction_type,description,amount,recorded_by,created_at,status,transaction_no',
  ACCOUNTING_HANDOFF:'handoff_id,reference_type,reference_id,year,sent_by,sent_at,received_by,received_at,status,notes',
  NOTIFICATIONS:'notification_id,event_code,reference_id,recipient_id,channel,status,message,created_at',
  ACTIVITY_LOG:'activity_id,user_id,action,module,reference_id,old_value,new_value,created_at'
@@ -30,7 +30,7 @@ function doPost(e) {
    login:login_, logout:logout_, me:(p,u)=>publicUser_(u), password:changePassword_,
    bootstrap:bootstrap_, requests:listRequests_, request:requestDetail_,
    saveRequest:saveRequest_, saveItem:saveItem_, deleteItem:deleteItem_,
-   savePurchaseItems:savePurchaseItems_, savePurchaseActual:savePurchaseActual_,
+   savePurchaseItems:savePurchaseItems_, savePurchaseActual:savePurchaseActual_, saveVoucher:saveVoucher_, resetNumbering:resetNumbering_,
    saveQuote:saveQuote_, deleteQuote:deleteQuote_, chooseQuote:chooseQuote_,
    submit:submit_, decide:decide_, receive:receive_, handoff:handoff_, close:closeRequest_,
    cancel:cancelRequest_, email:sendApprovalEmail_, saveSupplier:saveSupplier_,
@@ -46,7 +46,7 @@ function doPost(e) {
    if(u && truth_(u.must_change_password)) need_(['me','password','logout'].includes(p.action),'กรุณาเปลี่ยนรหัสผ่านก่อนใช้งาน');
    return actions[p.action](p,u);
   };
-  const data=read.includes(p.action)?run():locked_(run);
+  const data=read.includes(p.action)?run():locked_(()=>{if(!['login','logout','password'].includes(p.action))need_(numberingReady_(),'กรุณารัน upgradeDocumentNumbersSEMS ใน Apps Script ก่อนใช้งาน');return run();});
   return json_({ok:true,version:VERSION,data:data===undefined?null:data});
  }catch(err){ console.error(err.stack||err); return json_({ok:false,version:VERSION,error:err.userMessage||'ระบบไม่สามารถดำเนินการได้ กรุณาลองใหม่หรือติดต่อผู้ดูแล'}); }
 }
@@ -95,17 +95,26 @@ function setupSEMS(){
 }
 // Existing installations: append one new column without deleting records, users or settings.
 // Run in the Apps Script editor, before deploying the updated web app.
-function upgradePurchaseSEMS(){
+function upgradePurchaseSEMS(){return upgradeDocumentNumbersSEMS();}
+function upgradeDocumentNumbersSEMS(){
  locked_(()=>{
   need_(props_().getProperty('SEMS_READY')==='1','ยังไม่ได้ติดตั้งระบบ');
-  const db=database_(), sh=db.getSheetByName('REQUESTS');
-  need_(!!sh,'ไม่พบตาราง REQUESTS');
-  const old=SCHEMA.REQUESTS.split(',').slice(0,-1).join(','), current=headers_(sh).join(',');
-  need_(current===old||current===SCHEMA.REQUESTS,'หัวตาราง REQUESTS ไม่ตรง กรุณาตรวจสอบก่อนอัปเกรด');
-  if(current===old){const col=SCHEMA.REQUESTS.split(',').length;if(sh.getMaxColumns()<col)sh.insertColumnsAfter(sh.getMaxColumns(),col-sh.getMaxColumns());sh.getRange(1,col).setValue('purchase_actual_json');}
-  delete cacheRows_.REQUESTS;
-  need_(headers_(sh).join(',')===SCHEMA.REQUESTS,'อัปเกรดไม่สำเร็จ');
-  console.log('SEMS '+PURCHASE_SCHEMA_VERSION+' : อัปเกรดสำเร็จ (16 ชีตเดิม) — รัน testConnection ต่อ');
+  const plans=['REQUESTS','PETTY_CASH_TRANSACTIONS'].map(n=>{
+   const sh=sheet_(n),cols=SCHEMA[n].split(','),seen=headers_(sh),minimum=n==='REQUESTS'?cols.length-3:cols.length-1;
+   need_(seen.length>=minimum&&seen.length<=cols.length&&seen.every((v,i)=>v===cols[i]),'หัวตาราง '+n+' ไม่ตรง กรุณาตรวจสอบก่อนอัปเกรด');
+   return {n,sh,cols,seen};
+  });
+  plans.forEach(({n,sh,cols,seen})=>{
+   if(seen.length<cols.length){if(sh.getMaxColumns()<cols.length)sh.insertColumnsAfter(sh.getMaxColumns(),cols.length-sh.getMaxColumns());sh.getRange(1,seen.length+1,1,cols.length-seen.length).setValues([cols.slice(seen.length)]);}
+   delete cacheRows_[n];
+  });
+  need_(numberingReady_(),'อัปเกรดไม่สำเร็จ');
+  // Preserve existing request numbers. Only add missing numbers to historical cash rows.
+  rows_('PETTY_CASH_TRANSACTIONS').slice().sort((a,b)=>String(a.transaction_date).localeCompare(String(b.transaction_date))||String(a.created_at).localeCompare(String(b.created_at))||String(a.transaction_id).localeCompare(String(b.transaction_id))).forEach(t=>{
+   if(!t.transaction_no)update_('PETTY_CASH_TRANSACTIONS',t.transaction_id,{transaction_no:nextDocumentNo_('PC',year_(t.year))});
+  });
+  console.log('SEMS v1.3.0: อัปเกรดเลขเอกสารสำเร็จ ใช้ 16 ชีตเดิม ไม่ลบข้อมูลหรือเปลี่ยนเลขเอกสารเดิม');
  });
 }
 // ===== END Code.gs =====
+

@@ -1,0 +1,11 @@
+// Exercises the same Canvas rendering and PDF byte writer with native Skia.
+// Does not replace an end-to-end phone browser test.
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict'),{pathToFileURL,fileURLToPath}=require('node:url'),{createCanvas,Image,GlobalFonts}=require('@napi-rs/canvas');
+GlobalFonts.registerFromPath('/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf','Noto Sans Thai');
+GlobalFonts.registerFromPath('/usr/share/fonts/truetype/noto/NotoSansThai-Bold.ttf','Noto Sans Thai');
+GlobalFonts.registerFromPath('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf','Noto Sans');
+GlobalFonts.registerFromPath('/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf','Noto Sans');
+const base=path.resolve(__dirname,'..');
+class LocalImage extends Image{set src(v){super.src=fs.readFileSync(fileURLToPath(v));if(this.onload)this.onload();}}
+const c={window:{},document:{baseURI:pathToFileURL(path.join(base,'index.html')).href,fonts:{ready:Promise.resolve()},createElement:n=>{assert.equal(n,'canvas');return createCanvas(1,1);}},Image:LocalImage,Blob,URL,TextEncoder,Intl,atob,setTimeout,clearTimeout};vm.createContext(c);vm.runInContext(fs.readFileSync(path.join(base,'pdf-export.js'),'utf8'),c);
+(async()=>{const data={title:'ใบสำคัญจ่าย',number:'PV-2569-0001',filename:'PV-2569-0001',blocks:[{pairs:[['เลขที่ใบสำคัญจ่าย','PV-2569-0001'],['เลขที่เสนอขออ้างอิง','PO-2569-0001'],['ชื่อเรื่อง','ซื้ออุปกรณ์สำนักงาน']]},{heading:'รายการค่าใช้จ่าย',table:{columns:['ลำดับ','รายการ','จำนวน / หน่วย','รวม (บาท)'],weights:[.6,3.2,1.5,1.5],rows:Array.from({length:36},(_,i)=>[i+1,'รายการกระดาษและอุปกรณ์สำนักงาน '+(i+1),'1 ชุด','100.00'])}},{text:'รวมเงินทั้งสิ้น 3,600.00 บาท',bold:true},{signatures:['ผู้จัดทำ / ผู้ขอเบิก','ผู้ตรวจสอบ','ผู้อนุมัติจ่าย','ผู้รับเงิน']}]};const blob=await c.window.SEMSPDF.createPdf(data);const bytes=Buffer.from(await blob.arrayBuffer());assert.equal(bytes.subarray(0,8).toString(),'%PDF-1.4');assert.ok(bytes.length>10000);const file=path.join(process.env.SEMS_PDF_TEST_DIR||'/tmp','PV-2569-0001.pdf');fs.writeFileSync(file,bytes);console.log('PASS: generated non-empty multipage PDF:',file,bytes.length,'bytes');})().catch(e=>{console.error(e);process.exitCode=1});
