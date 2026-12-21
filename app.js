@@ -29,12 +29,25 @@ const kv=(label,val)=>'<div><small>'+esc(label)+'</small><strong>'+esc(val||'–
 function toast(msg,fail=false){const t=$('toast');t.textContent=msg;t.className='show'+(fail?' fail':'');clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.className='',5000);}
 function busy(on){$('busy').hidden=!on;}
 function validEndpoint(url){return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url);}
+const MUTATING_ACTIONS=new Set(['saveRequest','saveItem','deleteItem','savePurchaseItems','savePurchaseActual','saveQuote','deleteQuote','chooseQuote','submit','decide','receive','handoff','close','cancel','email','saveSupplier','saveCash','voidCash','cashHandoff','saveFund','upload','removeDoc','saveUser','resetPassword','saveRole','saveDepartment','saveSetting','password']);
+function uncertainError(action,message){
+ const e=Error(message+(MUTATING_ACTIONS.has(action)?' — ยังยืนยันผลบันทึกไม่ได้ กรุณากลับไปตรวจรายการก่อนกดบันทึกซ้ำ':''));
+ e.uncertain=MUTATING_ACTIONS.has(action);return e;
+}
 async function api(action,p={}){
  if(!validEndpoint(S.endpoint))throw Error('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Apps Script');
- let resp;try{resp=await fetch(S.endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...p,action,version:V,token:S.token})});}catch(e){throw Error('เชื่อมต่อไม่สำเร็จ กรุณาตรวจสอบ URL และการเผยแพร่ Apps Script (Web app)');}
- let r;try{r=await resp.json();}catch(e){throw Error('Apps Script ไม่ตอบกลับในรูปแบบที่รองรับ กรุณาตรวจสอบการเผยแพร่เวอร์ชันใหม่');}
- if(r.version!==V)throw Error('Apps Script ยังไม่ใช่ SEMS v'+V);
- if(!r.ok){if(/หมดอายุการเข้าสู่ระบบ|กรุณาเข้าสู่ระบบใหม่/.test(r.error)){clearSession();}throw Error(r.error||'ดำเนินการไม่สำเร็จ');}return r.data;
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
+ let resp,r;
+ try{
+  resp=await fetch(S.endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...p,action,version:V,token:S.token}),signal:controller.signal});
+  if(!resp.ok)throw uncertainError(action,'เซิร์ฟเวอร์ตอบกลับ HTTP '+resp.status);
+  try{r=await resp.json();}catch(e){throw uncertainError(action,'Apps Script ไม่ตอบกลับในรูปแบบที่รองรับ');}
+ }catch(e){
+  if(e.uncertain!==undefined)throw e;
+  throw uncertainError(action,controller.signal.aborted?'รอการตอบกลับเกิน 90 วินาที':'เชื่อมต่อไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตและ Apps Script');
+ }finally{clearTimeout(timer);}
+ if(!r||r.version!==V)throw uncertainError(action,'Apps Script ไม่ตอบกลับด้วยโปรโตคอล SEMS '+V);
+ if(!r.ok){if(/หมดอายุการเข้าสู่ระบบ|กรุณาเข้าสู่ระบบใหม่/.test(r.error)){clearSession();}if(/ระบบไม่สามารถดำเนินการได้/.test(r.error))throw uncertainError(action,r.error);throw Error(r.error||'ดำเนินการไม่สำเร็จ');}return r.data;
 }
 // UI release is independent from the Apps Script protocol version.
 const UI_VERSION=window.SEMS_CONFIG.uiVersion||V;
@@ -53,12 +66,73 @@ function resetLoginPassword(){const form=$('loginForm');form.querySelectorAll('.
 enhancePasswords($('loginForm'));
 function saveSession(token,remember){S.token=token;localStorage.removeItem('sems.token');sessionStorage.removeItem('sems.token');(remember?localStorage:sessionStorage).setItem('sems.token',token);}
 function clearSession(){S.token='';S.user=null;S.boot=null;S.detail=null;localStorage.removeItem('sems.token');sessionStorage.removeItem('sems.token');$('appView').hidden=true;$('loginView').hidden=false;resetLoginPassword();if($('modal').open)$('modal').close();}
-let submitHandler;
-function openModal(title,body,handler,label='บันทึก'){
- const d=$('modal');if(d.open)d.close();d.classList.remove('purchase-modal');$('modalTitle').textContent=title;$('modalBody').innerHTML=body;enhancePasswords($('modalBody'));$('modalError').textContent='';$('modalSave').textContent=label;$('modalSave').hidden=!handler;$('modalCancel').textContent=handler?'ยกเลิก':'ปิด';submitHandler=handler;d.showModal();$('modalBody').scrollTop=0;
+let submitHandler,modalRevision=0,modalSaving=false,modalUncertain=false;
+function modalMessage(message='',progress=false){
+ const el=$('modalError');el.textContent=message;el.className=progress?'save-progress':'error';el.hidden=!message;
 }
-$('modalForm').addEventListener('submit',async e=>{e.preventDefault();if(!submitHandler)return;const handler=submitHandler,form=$('modalForm'),data=Object.fromEntries(new FormData(form));$('modalError').textContent='';$('modalSave').disabled=true;$('modalCancel').disabled=true;$('modalClose').disabled=true;try{const result=await handler(data,form);if(result!==false&&submitHandler===handler)$('modal').close();}catch(e){$('modalError').textContent=e.message;}finally{$('modalSave').disabled=false;$('modalCancel').disabled=false;$('modalClose').disabled=false;}});
-$('modalClose').onclick=$('modalCancel').onclick=()=>$('modal').close();$('modal').addEventListener('cancel',e=>{if($('modalSave').disabled)e.preventDefault();});
+function focusInvalid(el){
+ if(!el)return;
+ el.classList.add('field-invalid');el.setAttribute('aria-invalid','true');el.scrollIntoView?.({block:'center',behavior:'auto'});el.focus?.({preventScroll:true});
+}
+function fieldProblem(el){
+ const label=(el.labels?.[0]?.textContent||el.getAttribute('aria-label')||el.name||'ช่องนี้').trim();
+ const row=el.closest?.('.purchase-row'),rows=row?[...row.parentElement.querySelectorAll('.purchase-row')]:[];
+ const prefix=row?'รายการที่ '+(rows.indexOf(row)+1)+': ':'';
+ const v=el.validity;
+ if(v.valueMissing)return prefix+'กรุณากรอก '+label;
+ if(v.badInput||v.typeMismatch)return prefix+label+' ไม่ถูกต้อง';
+ if(v.rangeUnderflow)return prefix+label+' ต้องไม่น้อยกว่า '+el.min;
+ if(v.rangeOverflow)return prefix+label+' ต้องไม่เกิน '+el.max;
+ if(v.stepMismatch)return prefix+label+' กรุณากรอกตัวเลขทศนิยมไม่เกิน 2 ตำแหน่ง';
+ if(v.tooShort)return prefix+label+' ต้องมีอย่างน้อย '+el.minLength+' ตัวอักษร';
+ if(v.tooLong)return prefix+label+' ยาวเกินกำหนด';
+ return prefix+label+' ไม่ถูกต้อง กรุณาตรวจสอบ';
+}
+function validateModal(form){
+ const invalid=[...form.elements].find(el=>el.willValidate&&el.validity&&!el.validity.valid);
+ if(!invalid)return true;
+ modalMessage(fieldProblem(invalid));focusInvalid(invalid);return false;
+}
+function openModal(title,body,handler,label='บันทึก'){
+ const d=$('modal');if(d.open)d.close();$('modalBody').classList.remove('saving');modalRevision++;modalSaving=false;modalUncertain=false;d.classList.remove('purchase-modal');$('modalForm').removeAttribute('aria-busy');$('modalTitle').textContent=title;$('modalBody').innerHTML=body;enhancePasswords($('modalBody'));modalMessage();$('modalSave').textContent=label;$('modalSave').hidden=!handler;$('modalSave').disabled=false;$('modalCancel').textContent=handler?'ยกเลิก':'ปิด';$('modalCancel').disabled=false;$('modalClose').disabled=false;submitHandler=handler;d.showModal();$('modalBody').scrollTop=0;
+}
+// Native validation can block submit before any app feedback. Validate explicitly inside the handler instead.
+const modalForm=$('modalForm');modalForm.noValidate=true;
+modalForm.addEventListener('input',e=>{const el=e.target;if(el.classList?.contains('field-invalid')){el.classList.remove('field-invalid');el.removeAttribute('aria-invalid');}});
+modalForm.addEventListener('submit',async e=>{
+ e.preventDefault();if(!submitHandler||modalSaving||modalUncertain)return;
+ const handler=submitHandler,revision=modalRevision,form=$('modalForm'),save=$('modalSave'),label=save.textContent;
+ let pendingTimer,bodyDisabled=false;
+ try{
+  modalMessage();form.querySelectorAll('.field-invalid').forEach(el=>{el.classList.remove('field-invalid');el.removeAttribute('aria-invalid');});
+  if(!validateModal(form))return;
+  const data=Object.fromEntries(new FormData(form));
+  modalSaving=true;save.disabled=true;save.textContent='กำลังบันทึก…';$('modalCancel').disabled=true;$('modalClose').disabled=true;form.setAttribute('aria-busy','true');
+  modalMessage('กำลังส่งข้อมูล กรุณารอสักครู่',true);
+  // Keep all input values intact while the handler reads them; prevent edits during a pending save.
+  $('modalBody').classList.add('saving');bodyDisabled=true;
+  pendingTimer=setTimeout(()=>{if(modalRevision===revision&&modalSaving)modalMessage('ระบบกำลังประมวลผล กรุณารอและอย่ากดบันทึกซ้ำ',true);},8000);
+  const result=await handler(data,form);
+  if(modalRevision===revision&&submitHandler===handler&&result!==false&&$('modal').open)$('modal').close();
+ }catch(err){
+  const message=err?.message||'บันทึกไม่สำเร็จ กรุณาตรวจสอบข้อมูล';
+  if(modalRevision===revision&&$('modal').open){
+   modalMessage(message);
+   if(err?.field)focusInvalid(err.field);
+   if(err?.uncertain){modalUncertain=true;$('modalCancel').textContent='ปิดเพื่อตรวจรายการ';}
+  }else toast(message,true);
+ }finally{
+  clearTimeout(pendingTimer);
+  if(modalRevision===revision){
+   modalSaving=false;
+   if(bodyDisabled)$('modalBody').classList.remove('saving');
+   form.removeAttribute('aria-busy');
+   save.disabled=modalUncertain;save.textContent=label;$('modalCancel').disabled=false;$('modalClose').disabled=false;
+   if($('modalError').className==='save-progress')modalMessage();
+  }
+ }
+});
+$('modalClose').onclick=$('modalCancel').onclick=()=>{if(!modalSaving)$('modal').close();};$('modal').addEventListener('cancel',e=>{if(modalSaving)e.preventDefault();});
 function actionModal(title,body,action,payload={},after=refresh,label='บันทึก'){
  openModal(title,body,async(d)=>{const result=await api(action,{...d,...payload});$('modal').close();toast('ดำเนินการสำเร็จ');await after(result);},label);
 }
@@ -137,18 +211,21 @@ function requestForm(existing){
  wirePurchaseEditor(sync);type.onchange=()=>{const rows=readPurchaseRows();sync(rows,sumPurchase(rows));};
 }
 function purchaseRowMarkup(i={},actual=false){
- return '<div class="purchase-row" data-estimate-id="'+esc(i.estimate_item_id||'')+'"><label class="purchase-name">ชื่อสินค้า / รายการ<input data-p="description" value="'+esc(i.description||'')+'" placeholder="ชื่อของที่จะซื้อ" maxlength="300"></label><label>จำนวน<input data-p="quantity" type="number" min=".01" max="10000000" step=".01" value="'+esc(i.quantity??'')+'"></label><label>หน่วย<input data-p="unit" value="'+esc(i.unit||'')+'" placeholder="ชิ้น / กล่อง" maxlength="50"></label><label>ราคาต่อหน่วย (บาท)<input data-p="unit_price" type="number" min="0" max="1000000000" step=".01" value="'+esc(i.unit_price??'')+'"></label><div class="purchase-row-total"><small>รวมเงิน (บาท)</small><strong data-p-total>0.00</strong></div><button type="button" class="danger purchase-remove" aria-label="ลบบรรทัด">ลบ</button></div>';
+ return '<div class="purchase-row" data-estimate-id="'+esc(i.estimate_item_id||'')+'"><label class="purchase-name">ชื่อสินค้า / รายการ<input data-p="description" value="'+esc(i.description||'')+'" placeholder="ชื่อของที่จะซื้อ" maxlength="300"></label><label>จำนวน<input data-p="quantity" inputmode="decimal" type="number" min=".01" max="10000000" step=".01" value="'+esc(i.quantity??'')+'"></label><label>หน่วย<input data-p="unit" value="'+esc(i.unit||'')+'" placeholder="ชิ้น / กล่อง" maxlength="50"></label><label>ราคาต่อหน่วย (บาท)<input data-p="unit_price" inputmode="decimal" type="number" min="0" max="1000000000" step=".01" value="'+esc(i.unit_price??'')+'"></label><div class="purchase-row-total"><small>รวมเงิน (บาท)</small><strong data-p-total>0.00</strong></div><button type="button" class="danger purchase-remove" aria-label="ลบบรรทัด">ลบ</button></div>';
 }
 function purchaseEditor(items=[],actual=false){
  return '<section class="purchase-editor" id="purchaseEditor"><div class="card-title"><h3>'+ (actual?'รายการที่ซื้อจริง':'รายการจัดซื้อ (ประมาณการ)')+'</h3><button type="button" id="purchaseAdd">+ เพิ่มบรรทัด</button></div><p class="sub">'+(actual?'แก้จำนวนและราคาตามใบเสร็จ เพิ่มหรือลบรายการที่ซื้อจริงได้':'กรอกได้หลายรายการ หรือไม่กรอกรายการแล้วระบุยอดประมาณการรวม')+'</p><div id="purchaseRows">'+(items.length?items:[{}]).map(i=>purchaseRowMarkup(i,actual)).join('')+'</div><div class="purchase-total"><span>รวมรายการ</span><strong id="purchaseTotal">0.00 บาท</strong></div></section>';
 }
 const lineAmount=(q,p)=>Math.round(Math.round(Number(q)*100)*Math.round(Number(p)*100)/100)/100;
 function readPurchaseRows(validate=false){
- return [...$('purchaseRows').querySelectorAll('.purchase-row')].map(row=>{
-  const value=k=>row.querySelector('[data-p="'+k+'"]').value.trim();
+ return [...$('purchaseRows').querySelectorAll('.purchase-row')].map((row,index)=>{
+  const input=k=>row.querySelector('[data-p="'+k+'"]'),value=k=>input(k).value.trim();
   const description=value('description'),quantity=value('quantity'),unit=value('unit'),unit_price=value('unit_price');
   if(!description&&!quantity&&!unit&&!unit_price)return null;
-  if(validate&&(!description||!unit||!quantity||!unit_price||!Number.isFinite(+quantity)||+quantity<=0||!Number.isFinite(+unit_price)||+unit_price<0))throw Error('กรอกชื่อสินค้า จำนวน หน่วย และราคาต่อหน่วยให้ครบทุกบรรทัด');
+  if(validate){
+   const checks=[['description',!!description,'ชื่อสินค้า'],['quantity',!!quantity&&Number.isFinite(+quantity)&&+quantity>0,'จำนวนมากกว่าศูนย์'],['unit',!!unit,'หน่วย เช่น ชิ้น หรือ กล่อง'],['unit_price',!!unit_price&&Number.isFinite(+unit_price)&&+unit_price>=0,'ราคาต่อหน่วย']];
+   for(const [key,valid,label] of checks)if(!valid){const err=Error('รายการที่ '+(index+1)+': กรุณากรอก '+label+' ให้ครบ หรือกดลบบรรทัดที่ไม่ใช้');err.field=input(key);throw err;}
+  }
   const amount=lineAmount(quantity||0,unit_price||0);
   return {description,quantity,unit,unit_price,amount,estimate_item_id:row.dataset.estimateId||''};
  }).filter(Boolean);

@@ -23,3 +23,10 @@
 .voucher{max-width:850px;margin:auto;background:white;border:1px solid var(--line);padding:26px;color:#252525}.voucher-head{display:flex;align-items:center;gap:16px;margin-bottom:18px;border-bottom:2px solid var(--gold);padding-bottom:12px}.voucher-head img{width:75px;height:75px;object-fit:contain}.voucher h1,.voucher h2{margin:0}.voucher-head p{margin:4px 0;color:#555;font-size:11px}.voucher-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px}.voucher-info>div{display:grid;gap:2px}.voucher-signatures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 32px;margin-top:24px;text-align:center}.voucher-signatures p{margin:4px 0;font-size:12px}.signature-line{border-bottom:1px dotted #555;margin:32px 12px 8px}
 @media(max-width:720px){.purchase-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px 0}.purchase-name{grid-column:1/-1}.purchase-summary{grid-template-columns:1fr}.purchase-row-total{text-align:left}.purchase-editor{padding:9px}.voucher{padding:12px}.voucher-head img{width:46px;height:46px}.voucher-head h2{font-size:15px}.voucher-head h1{font-size:21px}}
 @media print{@page voucher{size:A4 portrait;margin:12mm}.voucher{page:voucher;max-width:none;margin:0;border:0;padding:0}.voucher .table-wrap{overflow:visible}.voucher table{width:100%;min-width:0;font-size:12px}.voucher thead{display:table-header-group}.voucher tr{break-inside:avoid}.voucher th,.voucher td{padding:6px;white-space:normal}.voucher-signatures{break-inside:avoid}.voucher-head{break-inside:avoid}}
+
+/* v1.1.1 – modal validation and save feedback */
+#modalError:not([hidden]){display:block;flex:none;margin:0;padding:12px 20px;border-top:1px solid #e8c8ce;background:#fff0f2;font-size:14px;line-height:1.5;overflow-wrap:anywhere;max-height:22vh;overflow-y:auto}
+#modalError.save-progress:not([hidden]){color:#6e501d;background:#fff5e3;border-top-color:#ead4ab}
+.field-invalid{border-color:#b22139!important;outline:2px solid #e2a7af!important;outline-offset:1px}
+#modalBody.saving{pointer-events:none;opacity:.8}
+#modalSave:disabled{cursor:not-allowed;opacity:.72}
