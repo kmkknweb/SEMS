@@ -47,7 +47,7 @@ function authenticate_(token){need_(typeof token==='string'&&/^[a-f0-9]{64}$/.te
 function revoke_(uid){rows_('SESSIONS').filter(s=>same_(s.user_id,uid)&&!s.revoked_at).forEach(s=>update_('SESSIONS',s.session_id,{revoked_at:now_()}));}
 function logout_(p,u){update_('SESSIONS',u.session_id,{revoked_at:now_()});return true;}
 function changePassword_(p,u){checkPassword_(p.new_password);const r=get_('USERS',u.user_id);need_(typeof p.old_password==='string'&&p.old_password.length<=128&&eq_(passwordHash_(p.old_password,r.password_salt),r.password_hash),'รหัสผ่านเดิมไม่ถูกต้อง');const salt=random_();update_('USERS',u.user_id,{password_hash:passwordHash_(p.new_password,salt),password_salt:salt,must_change_password:false,updated_at:now_()});revoke_(u.user_id);return true;}
-function admin_(p,u){requirePerm_(u,'admin');return {users:rows_('USERS').map(publicUser_),roles:list_('ROLES'),departments:list_('DEPARTMENTS'),funds:list_('PETTY_CASH_FUNDS'),settings:list_('SETTINGS'),activity:page_(list_('ACTIVITY_LOG').reverse(),p)};}
+function admin_(p,u){requirePerm_(u,'admin');return {permission_mode:'direct',users:rows_('USERS').map(publicUser_),roles:[],departments:list_('DEPARTMENTS'),funds:list_('PETTY_CASH_FUNDS'),settings:list_('SETTINGS'),activity:page_(list_('ACTIVITY_LOG').reverse(),p)};}
 function roleValid_(id){need_(active_(get_('ROLES',id)),'บทบาทถูกปิด');}
 function deptValid_(id){need_(active_(get_('DEPARTMENTS',id)),'ฝ่ายถูกปิด');}
 function saveUser_(p,u){
@@ -55,16 +55,17 @@ function saveUser_(p,u){
  const name=required_(p.username,'ชื่อผู้ใช้',100).toLowerCase(),email=required_(p.email,'อีเมล',200).toLowerCase();
  need_(/^[a-z0-9._-]{3,100}$/.test(name),'ชื่อผู้ใช้ใช้ a-z, 0-9, . _ - เท่านั้น');need_(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),'อีเมลไม่ถูกต้อง');
  need_(!rows_('USERS').some(r=>r.user_id!==uid&&[String(r.username).toLowerCase(),String(r.email).toLowerCase()].some(x=>x===name||x===email)),'ชื่อผู้ใช้หรืออีเมลซ้ำ');
- roleValid_(p.role_id);deptValid_(p.department_id);const status=p.status==='INACTIVE'?'INACTIVE':'ACTIVE';
- need_(!(uid===u.user_id&&(status!=='ACTIVE'||!rolePermissions_(p.role_id).includes('admin'))),'ไม่สามารถปิดหรือถอดสิทธิ์ผู้ดูแลของตัวเอง');
- const patch={username:name,email,full_name:required_(p.full_name,'ชื่อ',200),department_id:p.department_id,role_id:p.role_id,status,updated_at:now_()};
+ const permissionId=directPermissionId_(p.permissions);deptValid_(p.department_id);const status=p.status==='INACTIVE'?'INACTIVE':'ACTIVE';
+ need_(!(uid===u.user_id&&(status!=='ACTIVE'||!rolePermissions_(permissionId).includes('admin'))),'ไม่สามารถปิดหรือถอดสิทธิ์ผู้ดูแลของตัวเอง');
+ const patch={username:name,email,full_name:required_(p.full_name,'ชื่อ',200),department_id:p.department_id,role_id:permissionId,status,updated_at:now_()};
  let temporary_password=null;
- if(old){update_('USERS',uid,patch);if(old.role_id!==p.role_id||status!=='ACTIVE')revoke_(uid);}
+ if(old){const changed=rolePermissions_(old.role_id).join(',')!==rolePermissions_(permissionId).join(',');update_('USERS',uid,patch);if((changed&&uid!==u.user_id)||status!=='ACTIVE')revoke_(uid);}
  else {temporary_password=random_().slice(0,18)+'!9a';const salt=random_();add_('USERS',{user_id:uid,...patch,password_salt:salt,password_hash:passwordHash_(temporary_password,salt),must_change_password:true,created_at:now_()});}
- log_(u,'SAVE_USER','USERS',uid,'',patch);return {user_id:uid,temporary_password};
+ log_(u,'SAVE_USER','USERS',uid,old?{permissions:rolePermissions_(old.role_id),status:old.status}:'',{...patch,permissions:rolePermissions_(permissionId)});return {user_id:uid,temporary_password};
 }
 function resetPassword_(p,u){requirePerm_(u,'admin');const r=get_('USERS',p.user_id),password=random_().slice(0,18)+'!9a',salt=random_();update_('USERS',r.user_id,{password_salt:salt,password_hash:passwordHash_(password,salt),must_change_password:true,updated_at:now_()});revoke_(r.user_id);log_(u,'RESET_PASSWORD','USERS',r.user_id);return {temporary_password:password};}
-function saveRole_(p,u){requirePerm_(u,'admin');const id=p.role_id||id_();need_(id!=='ADMIN','ไม่สามารถแก้บทบาทผู้ดูแลหลัก');const valid=['create','approve','accounting','cash','view_all'];const permissions=Array.from(new Set(Array.isArray(p.permissions)?p.permissions:[])).filter(x=>valid.includes(x));need_(permissions.length,'เลือกสิทธิ์อย่างน้อยหนึ่งรายการ');const patch={role_name:required_(p.role_name,'ชื่อบทบาท',100),permissions:permissions.join(','),status:p.status==='INACTIVE'?'INACTIVE':'ACTIVE'};if(maybe_('ROLES',id))update_('ROLES',id,patch);else add_('ROLES',{role_id:id,...patch});log_(u,'SAVE_ROLE','ROLES',id,'',patch);return id;}
+function saveRole_(p,u){requirePerm_(u,'admin');need_(false,'ระบบใช้สิทธิ์รายบุคคล กรุณาแก้ไขจากเมนูผู้ใช้งาน');}
 function saveDepartment_(p,u){requirePerm_(u,'admin');const id=p.department_id||id_(),patch={department_name:required_(p.department_name,'ชื่อฝ่าย',100),status:p.status==='INACTIVE'?'INACTIVE':'ACTIVE'};if(maybe_('DEPARTMENTS',id))update_('DEPARTMENTS',id,patch);else add_('DEPARTMENTS',{department_id:id,...patch});log_(u,'SAVE_DEPARTMENT','DEPARTMENTS',id,'',patch);return id;}
 function saveSetting_(p,u){requirePerm_(u,'admin');need_(p.key==='max_upload_mb','ไม่รองรับการตั้งค่านี้');const v=number_(p.value,'ขนาดไฟล์',1,8);update_('SETTINGS',p.key,{value:v});return true;}
 // ===== END Auth.gs =====
+

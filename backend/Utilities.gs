@@ -32,9 +32,21 @@ function setting_(k,d){const r=maybe_('SETTINGS',k);return r?r.value:d;}
 function perm_(u,p){return u.permissions.includes('admin')||u.permissions.includes(p);}
 function requirePerm_(u,p){need_(perm_(u,p),'คุณไม่มีสิทธิ์ดำเนินการนี้');}
 function active_(r){return r.status==='ACTIVE';}
-function rolePermissions_(id){const r=maybe_('ROLES',id);return r&&active_(r)?String(r.permissions).split(',').filter(Boolean):[];}
-function publicUser_(r){return {user_id:r.user_id,username:r.username,email:r.email,full_name:r.full_name,department_id:r.department_id,role_id:r.role_id,status:r.status,must_change_password:truth_(r.must_change_password),permissions:rolePermissions_(r.role_id)};}
-function userNames_(){return rows_('USERS').map(r=>({user_id:r.user_id,full_name:r.full_name,department_id:r.department_id,status:r.status,can_approve:rolePermissions_(r.role_id).some(x=>['approve','admin'].includes(x))}));}
+const DIRECT_PERMS_=['approve','accounting','cash','view_all','admin'];
+const DIRECT_PREFIX_='DIRECT:';
+function normalizeExtraPerms_(values){return DIRECT_PERMS_.filter(k=>Array.isArray(values)&&values.includes(k));}
+function directPermissionId_(values){need_(Array.isArray(values)&&values.every(k=>DIRECT_PERMS_.includes(k)),'สิทธิ์ผู้ใช้งานไม่ถูกต้อง');return DIRECT_PREFIX_+normalizeExtraPerms_(values).join(',');}
+function rolePermissions_(id){
+ // All ACTIVE users may propose. Auth checks account status separately. Legacy roles preserve their existing additional permissions.
+ const key=String(id||'');
+ let extra=[];
+ if(key.startsWith(DIRECT_PREFIX_))extra=normalizeExtraPerms_(key.slice(DIRECT_PREFIX_.length).split(','));
+ else{const old=maybe_('ROLES',key);if(old&&active_(old))extra=normalizeExtraPerms_(String(old.permissions||'').split(','));}
+ return ['create',...extra];
+}
+function publicUser_(r){return {user_id:r.user_id,username:r.username,email:r.email,full_name:r.full_name,department_id:r.department_id,role_id:r.role_id,status:r.status,must_change_password:truth_(r.must_change_password),permissions:rolePermissions_(r.role_id),permission_mode:'direct'};}
+function userNames_(){return rows_('USERS').map(r=>{const permissions=rolePermissions_(r.role_id);return {user_id:r.user_id,full_name:r.full_name,department_id:r.department_id,status:r.status,can_approve:active_(r)&&permissions.some(x=>['approve','admin'].includes(x)),can_cash:active_(r)&&permissions.some(x=>['cash','admin'].includes(x))};});}
 function same_(a,b){return String(a)===String(b);}
 function page_(arr,p){const limit=Math.min(100,Math.max(1,Number(p.limit)||30)),offset=Math.max(0,Math.floor(Number(p.offset)||0));return {rows:arr.slice(offset,offset+limit),total:arr.length,offset,limit};}
 // ===== END Utilities.gs =====
+
